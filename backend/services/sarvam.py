@@ -14,6 +14,10 @@ LANGUAGE_SPEAKERS = {
     "ml-IN": "anagha_ml_companion",
     "kn-IN": "chaitra_kn_conversation",
     "en-IN": "simran_en_conversation",
+    "mr-IN": "nilesh_mr_conversation",
+    "bn-IN": "arnab_bn_conversation",
+    "gu-IN": "bhavik_gu_conversation",
+    "pa-IN": "anand_pa_conversation",
 }
 
 MIME_TYPES = {
