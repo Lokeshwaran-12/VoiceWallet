@@ -38,6 +38,17 @@ export function HealthScoreCard() {
         cachedCount = transactions.length;
         cachedAt = Date.now();
         setHealth(result);
+      } else {
+        // Prism failed — show neutral fallback so card doesn't disappear
+        setHealth({
+          score: 5.0,
+          label: "Analysing",
+          overspending_risk: 0,
+          primary_concern: "healthy",
+          savings_rate: 0,
+          total_income: 0,
+          total_expense: 0,
+        });
       }
       setLoading(false);
     }, 2000);

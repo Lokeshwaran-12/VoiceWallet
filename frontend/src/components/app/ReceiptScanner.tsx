@@ -218,7 +218,7 @@ export function ReceiptScanner({ open, onClose }: Props) {
                 <input
                   ref={cameraRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   capture="environment"
                   className="hidden"
                   onChange={handleFileChange}

@@ -156,8 +156,17 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       setEntries(found);
       setStep("confirm");
       setRecordingState("idle");
-    } catch (e) {
-      setMessage("Something went wrong. Try again or type the entry below.");
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Something went wrong.";
+      if (msg.includes("400") || msg.includes("Saaras")) {
+        setMessage("Audio not recognized. Speak clearly and try again.");
+      } else if (msg.includes("network") || msg.includes("fetch")) {
+        setMessage("Cannot reach server. Check your connection.");
+      } else if (msg.includes("500")) {
+        setMessage("Server error. Try again in a moment.");
+      } else {
+        setMessage("Something went wrong. Try again or type the entry below.");
+      }
       setRecordingState("idle");
     }
   };

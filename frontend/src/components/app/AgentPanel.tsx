@@ -87,6 +87,8 @@ export function AgentPanel({ open, onClose }: Props) {
       form.append("file", blob, "question.webm");
       form.append("transactions", JSON.stringify(transactions));
       form.append("language_code", lang.speech);
+      // Send last 4 Q&A pairs for conversation memory
+      form.append("conversation_history", JSON.stringify(history.slice(-4).map(h => ({ question: h.question, answer: h.answer }))));
 
       const res = await fetch(`${API_URL}/api/agent/ask-voice`, { method: "POST", body: form });
       if (!res.ok) throw new Error("Agent error");
@@ -105,8 +107,15 @@ export function AgentPanel({ open, onClose }: Props) {
       } else {
         setState("idle");
       }
-    } catch (e) {
-      setMessage("Something went wrong. Try again.");
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("network") || msg.includes("fetch")) {
+        setMessage("Cannot reach server. Check your connection.");
+      } else if (msg.includes("400")) {
+        setMessage("Couldn't hear the question clearly. Tap mic and try again.");
+      } else {
+        setMessage("Something went wrong. Try again.");
+      }
       setState("idle");
     }
   };

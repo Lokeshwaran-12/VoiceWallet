@@ -67,15 +67,29 @@ LANG_NORMALIZE = {
     "bn": "bn-IN", "gu": "gu-IN", "mr": "mr-IN", "pa": "pa-IN",
 }
 
-async def ask_agent(question: str, transactions: list, language_code: str = "hi-IN") -> dict:
+async def ask_agent(
+    question: str,
+    transactions: list,
+    language_code: str = "hi-IN",
+    conversation_history: list | None = None,
+) -> dict:
     language_code = LANG_NORMALIZE.get(language_code, language_code)
     context = build_context(transactions)
     today_str = datetime.now().strftime("%d %B %Y")
 
+    # Build conversation context from previous Q&A
+    convo_context = ""
+    if conversation_history:
+        past = conversation_history[-4:]  # keep last 4 exchanges to stay within context
+        convo_context = "\n\nPrevious conversation:\n" + "\n".join(
+            f"User: {qa['question']}\nAssistant: {qa['answer']}"
+            for qa in past
+        )
+
     prompt = f"""Today is {today_str}.
 
 Transaction history (format: date | type | item | amount | category | payment | party):
-{context}
+{context}{convo_context}
 
 User question: {question}"""
 
