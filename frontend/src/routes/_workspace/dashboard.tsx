@@ -102,16 +102,41 @@ function Dashboard() {
         <Reveal delay={0.08}>
           <section aria-label="Money movement today" className={cn(card, "flex h-full flex-col p-7 sm:p-9")}>
             <HealthScoreCard />
-            <p className="eyebrow mt-5">Net today</p>
-            <p className={cn("display mt-3 text-6xl sm:text-7xl", net < 0 ? "text-expense" : "text-foreground")}>
-              {net < 0 ? "−" : ""}
-              <CountUp value={Math.abs(net)} format={inr} />
-            </p>
-            <p className="mt-2 text-muted-foreground">
-              {today.length === 0
-                ? "Nothing recorded yet today."
-                : `${today.length} ${today.length === 1 ? "entry" : "entries"} recorded today.`}
-            </p>
+
+            {/* Net today + This month net — side by side with divider */}
+            <div className="mt-5 flex items-stretch gap-0">
+              {/* Left — Net today */}
+              <div className="flex-1">
+                <p className="eyebrow">Net today</p>
+                <p className={cn("display mt-3 text-5xl sm:text-6xl", net < 0 ? "text-expense" : "text-foreground")}>
+                  {net < 0 ? "−" : ""}
+                  <CountUp value={Math.abs(net)} format={inr} />
+                </p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {today.length === 0
+                    ? "Nothing today."
+                    : `${today.length} ${today.length === 1 ? "entry" : "entries"} today.`}
+                </p>
+              </div>
+
+              {/* Divider */}
+              <div className="mx-5 w-px self-stretch bg-border" />
+
+              {/* Right — This month net */}
+              <div className="flex-1">
+                <p className="eyebrow">This month</p>
+                <p className={cn("display mt-3 text-5xl sm:text-6xl", monthNet < 0 ? "text-expense" : "text-income")}>
+                  {monthNet < 0 ? "−" : "+"}
+                  <CountUp value={Math.abs(monthNet)} format={inr} />
+                </p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {monthTxns.length === 0
+                    ? "No entries yet."
+                    : `${monthTxns.length} ${monthTxns.length === 1 ? "entry" : "entries"}.`}
+                </p>
+              </div>
+            </div>
+
             <div className="mt-auto grid grid-cols-2 gap-3 pt-8">
               <div className="rounded-2xl bg-income-soft p-4">
                 <p className="text-sm font-medium text-income">Money in</p>
@@ -123,13 +148,6 @@ function Dashboard() {
                 <p className="text-sm font-medium text-expense">Money out</p>
                 <p className="mt-1 text-2xl font-semibold text-expense">
                   <CountUp value={paid} format={inr} />
-                </p>
-              </div>
-              <div className="col-span-2 rounded-2xl border border-border bg-background p-4">
-                <p className="text-sm font-medium text-muted-foreground">This month net</p>
-                <p className={cn("mt-1 text-2xl font-semibold", monthNet >= 0 ? "text-income" : "text-expense")}>
-                  {monthNet >= 0 ? "+" : "−"}
-                  <CountUp value={Math.abs(monthNet)} format={inr} />
                 </p>
               </div>
             </div>
