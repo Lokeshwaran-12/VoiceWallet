@@ -1,0 +1,162 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Phone } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { PartyAvatar } from "@/components/app/PartyAvatar";
+import { useRecorder } from "@/components/app/recorder";
+import { EmptyState, TransactionRow } from "@/components/app/TransactionRow";
+import { CountUp } from "@/components/site/CountUp";
+import { Input } from "@/components/ui/input";
+import { inr } from "@/lib/format";
+import { enrichParties, partyTransactions } from "@/lib/ledger";
+import { setPartyPhone, useHydrated, useLedger } from "@/lib/store";
+import { btnOutline, btnPrimary, card } from "@/lib/ui";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_workspace/parties/$id")({
+  head: () => ({
+    meta: [
+      { title: "Party — VoiceWallet" },
+      { name: "description", content: "Sales, expenses and pending balance with this party." },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: PartyDetail,
+});
+
+function PartyDetail() {
+  const { id } = Route.useParams();
+  const { parties, transactions } = useLedger();
+  const hydrated = useHydrated();
+  const { open } = useRecorder();
+  const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+
+  const back = (
+    <Link
+      to="/parties"
+      className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="h-4 w-4" /> All parties
+    </Link>
+  );
+
+  const party = enrichParties(parties, transactions).find((p) => p.id === id);
+  if (!party) {
+    return (
+      <>
+        {back}
+        <div className={card}>
+          {hydrated ? (
+            <EmptyState title="Party not found" hint="It may have been removed, or the link is wrong." />
+          ) : (
+            <div className="h-64 animate-pulse" aria-label="Loading party" />
+          )}
+        </div>
+      </>
+    );
+  }
+
+  const list = partyTransactions(transactions, party.name);
+
+  const savePhone = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^[+\d][\d\s-]{6,16}$/.test(phone.trim())) {
+      setPhoneError("Enter a valid phone number.");
+      return;
+    }
+    setPartyPhone(party.id, phone);
+    setPhone("");
+    setPhoneError("");
+    toast.success("Phone number saved");
+  };
+
+  return (
+    <>
+      {back}
+      <div className="flex flex-wrap items-center gap-5">
+        <PartyAvatar name={party.name} large />
+        <div className="min-w-0 flex-1">
+          <h1 className="display truncate text-5xl sm:text-6xl">{party.name}</h1>
+          {party.phone ? (
+            <a
+              href={`tel:${party.phone.replace(/\s/g, "")}`}
+              className="mt-2 inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
+            >
+              <Phone className="h-4 w-4" /> {party.phone}
+            </a>
+          ) : (
+            <form onSubmit={savePhone} className="mt-3 flex max-w-sm flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  type="tel"
+                  aria-label="Phone number"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    setPhoneError("");
+                  }}
+                  maxLength={17}
+                  placeholder="Add phone number"
+                  className="h-11 bg-card"
+                />
+                {phoneError && (
+                  <p role="alert" className="mt-1 text-sm text-expense">
+                    {phoneError}
+                  </p>
+                )}
+              </div>
+              <button type="submit" className={btnOutline} disabled={!phone.trim()}>
+                Save
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl bg-income-soft p-6">
+          <p className="text-sm font-medium text-income">Sales</p>
+          <p className="display mt-2 text-5xl text-income">
+            <CountUp value={party.total_sales} format={inr} />
+          </p>
+          <p className="mt-1 text-sm text-income/80">
+            {party.to_collect > 0 ? `${inr(party.to_collect)} still to collect` : "Nothing to collect"}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-expense-soft p-6">
+          <p className="text-sm font-medium text-expense">Expenses</p>
+          <p className="display mt-2 text-5xl text-expense">
+            <CountUp value={party.total_expenses} format={inr} />
+          </p>
+          <p className="mt-1 text-sm text-expense/80">
+            {party.to_pay > 0 ? `${inr(party.to_pay)} still to pay` : "Nothing to pay"}
+          </p>
+        </div>
+      </div>
+
+      <h2 className="eyebrow mb-2 mt-10 px-1">Entries with {party.name}</h2>
+      <div className={cn(card, "overflow-hidden")}>
+        {list.length === 0 ? (
+          <EmptyState
+            title="No entries yet"
+            hint={`Mention ${party.name} by name while recording and the entry will show up here.`}
+          >
+            <button type="button" className={btnPrimary} onClick={() => open(`Received 500 from ${party.name}`)}>
+              Record an entry
+            </button>
+          </EmptyState>
+        ) : (
+          <ul>
+            <AnimatePresence initial={false}>
+              {list.map((t) => (
+                <TransactionRow key={t.id} transaction={t} />
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,28 @@
+# Environment files - NEVER commit these
+.env
+.env.local
+.env.production
+.env.development
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build outputs
+.next/
+dist/
+build/
+out/
+.output/
+.vinxi/
+
+# Misc
+.DS_Store
+*.log
+bun.lock

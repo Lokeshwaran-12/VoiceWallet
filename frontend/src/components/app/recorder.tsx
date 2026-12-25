@@ -1,0 +1,511 @@
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowLeft, Check, Plus, Trash2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { VoiceOrb } from "@/components/app/VoiceOrb";
+import { getLanguage } from "@/lib/languages";
+import { blankEntry, parseEntries } from "@/lib/parse";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+
+async function extractFromBackend(transcript: string): Promise<DraftEntry[]> {
+  try {
+    const res = await fetch(`${API_URL}/api/extract`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript, language_code: "unknown" }),
+    });
+    if (!res.ok) throw new Error("Backend error");
+    const data = await res.json();
+    let counter = Date.now();
+    return (data.items ?? []).map((item: Record<string, unknown>) => ({
+      key: `draft-${counter++}`,
+      type: (item.type === "income" ? "income" : "expense") as "income" | "expense",
+      item: String(item.item ?? ""),
+      amount: Number(item.amount) || 0,
+      category: String(item.category ?? "Other"),
+      payment_method: String(item.payment_method ?? "Cash"),
+      party: String(item.party ?? ""),
+      status: "paid" as const,
+      original_text: String(item.original_text ?? transcript),
+    }));
+  } catch {
+    // Fall back to client-side parser if backend is unavailable
+    return parseEntries(transcript);
+  }
+}
+import { saveEntries, useLedger } from "@/lib/store";
+import { CATEGORIES, PAYMENT_METHODS, type DraftEntry } from "@/lib/types";
+import { btnGhost, btnOutline, btnPrimary } from "@/lib/ui";
+import { inr } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+interface RecognitionResult {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+interface RecognitionEvent {
+  resultIndex: number;
+  results: ArrayLike<RecognitionResult>;
+}
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: RecognitionEvent) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+type RecognitionCtor = new () => Recognition;
+
+function getRecognition(): RecognitionCtor | undefined {
+  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+const RecorderContext = createContext<{ open: (prefill?: string) => void } | null>(null);
+
+export function useRecorder() {
+  const ctx = useContext(RecorderContext);
+  if (!ctx) throw new Error("useRecorder must be used inside RecorderProvider");
+  return ctx;
+}
+
+export function RecorderProvider({ children }: { children: ReactNode }) {
+  const { language } = useLedger();
+  const lang = getLanguage(language);
+  const [isOpen, setIsOpen] = useState(false);
+  const [step, setStep] = useState<"speak" | "confirm">("speak");
+  const [transcript, setTranscript] = useState("");
+  const [interim, setInterim] = useState("");
+  const [listening, setListening] = useState(false);
+  const [supported, setSupported] = useState(true);
+  const [message, setMessage] = useState("");
+  const [entries, setEntries] = useState<DraftEntry[]>([]);
+  const [seconds, setSeconds] = useState(0);
+  const [extracting, setExtracting] = useState(false);
+  const recognition = useRef<Recognition | null>(null);
+  const heard = Boolean(`${transcript}${interim}`.trim());
+
+  useEffect(() => {
+    if (!listening) return;
+    const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [listening]);
+
+  const stop = useCallback(() => {
+    recognition.current?.stop();
+    setListening(false);
+  }, []);
+
+  const open = useCallback((prefill?: string) => {
+    setStep("speak");
+    setTranscript(prefill ?? "");
+    setInterim("");
+    setMessage("");
+    setEntries([]);
+    setSeconds(0);
+    setSupported(Boolean(getRecognition()));
+    setIsOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      recognition.current?.abort();
+      recognition.current = null;
+      setListening(false);
+    }
+  }, [isOpen]);
+
+  const start = () => {
+    const Ctor = getRecognition();
+    if (!Ctor) {
+      setSupported(false);
+      return;
+    }
+    setMessage("");
+    const rec = new Ctor();
+    rec.lang = lang.speech;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      let live = "";
+      let final = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const result = e.results[i];
+        if (!result) continue;
+        if (result.isFinal) final += result[0].transcript;
+        else live += result[0].transcript;
+      }
+      if (final) setTranscript((prev) => `${prev} ${final}`.trim());
+      setInterim(live);
+    };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        setMessage("Microphone access is blocked. Allow it in your browser, or type the entry below.");
+      } else if (e.error === "no-speech") {
+        setMessage("We didn't hear anything. Tap the mic and try again.");
+      } else if (e.error !== "aborted") {
+        setMessage("Listening stopped unexpectedly. Tap the mic to try again, or type the entry.");
+      }
+    };
+    rec.onend = () => {
+      setListening(false);
+      setInterim("");
+    };
+    recognition.current = rec;
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      setMessage("The microphone could not start. Type the entry below instead.");
+    }
+  };
+
+  const extract = async () => {
+    stop();
+    const text = `${transcript} ${interim}`.trim();
+    if (!text) return;
+    setExtracting(true);
+    setMessage("");
+    try {
+      const found = await extractFromBackend(text);
+      if (found.length === 0) {
+        setMessage('We couldn\'t find an amount. Say or type it with the number, like "paid 600 for auto".');
+        return;
+      }
+      setEntries(found);
+      setStep("confirm");
+    } finally {
+      setExtracting(false);
+    }
+  };
+
+  const update = (key: string, patch: Partial<DraftEntry>) =>
+    setEntries((list) => list.map((e) => (e.key === key ? { ...e, ...patch } : e)));
+
+  const valid = entries.filter((e) => Number(e.amount) > 0);
+
+  const save = () => {
+    const count = saveEntries(valid, lang.code);
+    if (count === 0) return;
+    toast.success(count === 1 ? "1 entry saved" : `${count} entries saved`);
+    setIsOpen(false);
+  };
+
+  const value = useMemo(() => ({ open }), [open]);
+
+  return (
+    <RecorderContext.Provider value={value}>
+      {children}
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto rounded-3xl border-border bg-background p-0 sm:max-w-2xl">
+          <AnimatePresence mode="wait" initial={false}>
+            {step === "speak" ? (
+              <motion.div
+                key="speak"
+                initial={{ opacity: 0, x: -16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.22 }}
+                className="p-6 sm:p-9"
+              >
+                <DialogHeader className="text-left">
+                  <p className="eyebrow">Listening in {lang.label}</p>
+                  <DialogTitle className="display text-4xl sm:text-5xl">Say what moved.</DialogTitle>
+                  <DialogDescription className="text-base text-muted-foreground">
+                    Mention the amount, what it was for, and who it was with.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="mt-6 rounded-3xl bg-navy px-5 pb-7 pt-4 text-navy-foreground sm:px-8">
+                  <div className="flex items-center justify-between gap-3 text-xs font-medium uppercase tracking-[0.14em]">
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "h-2.5 w-2.5 rounded-full",
+                          listening ? "animate-pulse bg-expense" : "bg-navy-foreground/35",
+                        )}
+                      />
+                      {listening ? "Live" : heard ? "Paused" : "Ready"}
+                      <span className="tabular-nums text-navy-foreground/60">{clock(seconds)}</span>
+                    </span>
+                    <span className="text-navy-foreground/60">{lang.label}</span>
+                  </div>
+
+                  <VoiceOrb listening={listening} disabled={!supported} onToggle={listening ? stop : start} />
+
+                  <p className="text-center text-sm text-navy-foreground/70" aria-live="polite">
+                    {!supported
+                      ? "Voice input isn't available in this browser. Type the entry below."
+                      : listening
+                        ? "Listening… tap the button to stop"
+                        : heard
+                          ? "Tap to keep talking"
+                          : "Tap the button and start talking"}
+                  </p>
+
+                  <div className="mx-auto mt-4 flex min-h-20 max-w-md items-center justify-center text-center">
+                    {listening ? (
+                      <p className="display text-2xl leading-snug sm:text-[1.75rem]">
+                        {heard ? (
+                          <>
+                            {transcript} <span className="text-navy-foreground/55">{interim}</span>
+                          </>
+                        ) : (
+                          <span className="text-navy-foreground/45">Go ahead, we're listening</span>
+                        )}
+                        <span
+                          aria-hidden
+                          className="ml-1 inline-block h-6 w-0.5 translate-y-1 animate-pulse rounded-full bg-peach"
+                        />
+                      </p>
+                    ) : (
+                      !heard && (
+                        <p className="text-sm text-navy-foreground/55">
+                          Try saying
+                          <span className="display mt-1 block text-xl text-navy-foreground/85">
+                            “Sold 12 saris to Meena for 8,400 by UPI”
+                          </span>
+                        </p>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {!listening && (
+                  <div className="mt-5">
+                    <label htmlFor="transcript" className="text-sm font-medium">
+                      {heard ? "What we heard" : "Or type it"}
+                    </label>
+                    <Textarea
+                      id="transcript"
+                      value={transcript}
+                      onChange={(e) => {
+                        setTranscript(e.target.value);
+                        setInterim("");
+                      }}
+                      rows={2}
+                      placeholder="Sold 12 saris to Meena for 8,400 by UPI and paid 600 for auto"
+                      className="mt-2 resize-none rounded-xl bg-card text-base"
+                    />
+                  </div>
+                )}
+                {message && (
+                  <p role="alert" className="mt-3 text-sm text-expense">
+                    {message}
+                  </p>
+                )}
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    className={btnGhost}
+                    onClick={() => {
+                      stop();
+                      setEntries([blankEntry()]);
+                      setStep("confirm");
+                    }}
+                  >
+                    Enter by hand
+                  </button>
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    disabled={!`${transcript}${interim}`.trim() || extracting}
+                    onClick={extract}
+                  >
+                    {extracting ? "Extracting…" : "Review entries"}
+                  </button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="confirm"
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 16 }}
+                transition={{ duration: 0.22 }}
+                className="p-6 sm:p-9"
+              >
+                <DialogHeader className="text-left">
+                  <p className="eyebrow">Check before saving</p>
+                  <DialogTitle className="display text-4xl sm:text-5xl">
+                    {entries.length === 1 ? "One entry found." : `${entries.length} entries found.`}
+                  </DialogTitle>
+                  <DialogDescription className="text-base text-muted-foreground">
+                    Fix anything that looks off. Nothing is saved until you confirm.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <ul className="mt-6 space-y-3">
+                  {entries.map((entry, i) => (
+                    <motion.li
+                      key={entry.key}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.06 * i }}
+                      className="rounded-2xl border border-border bg-card p-4"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="inline-flex rounded-full bg-muted p-1" role="group" aria-label="Entry type">
+                          {(["income", "expense"] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              aria-pressed={entry.type === t}
+                              onClick={() =>
+                                update(entry.key, {
+                                  type: t,
+                                  category: t === "income" ? "Sales" : entry.category === "Sales" ? "Other" : entry.category,
+                                })
+                              }
+                              className={cn(
+                                "h-8 rounded-full px-4 text-sm font-medium transition-colors",
+                                entry.type === t
+                                  ? t === "income"
+                                    ? "bg-income text-primary-foreground"
+                                    : "bg-expense text-primary-foreground"
+                                  : "text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {t === "income" ? "Money in" : "Money out"}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove entry ${i + 1}`}
+                          onClick={() => setEntries((list) => list.filter((e) => e.key !== entry.key))}
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-expense-soft hover:text-expense"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                        <label className="text-xs font-medium text-muted-foreground">
+                          What was it
+                          <Input
+                            value={entry.item}
+                            onChange={(e) => update(entry.key, { item: e.target.value })}
+                            placeholder="Item or service"
+                            maxLength={80}
+                            className="mt-1 h-10 text-base text-foreground"
+                          />
+                        </label>
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Amount (₹)
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={entry.amount || ""}
+                            onChange={(e) => update(entry.key, { amount: Math.max(0, Number(e.target.value)) })}
+                            placeholder="0"
+                            className="mt-1 h-10 text-base font-semibold text-foreground"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Category
+                          <Select value={entry.category} onValueChange={(v) => update(entry.key, { category: v })}>
+                            <SelectTrigger className="mt-1 h-10 w-full text-foreground">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {CATEGORIES.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </label>
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Paid by
+                          <Select
+                            value={entry.payment_method}
+                            onValueChange={(v) => update(entry.key, { payment_method: v })}
+                          >
+                            <SelectTrigger className="mt-1 h-10 w-full text-foreground">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PAYMENT_METHODS.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </label>
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Party
+                          <Input
+                            value={entry.party}
+                            onChange={(e) => update(entry.key, { party: e.target.value })}
+                            placeholder="Optional"
+                            maxLength={60}
+                            className="mt-1 h-10 text-foreground"
+                          />
+                        </label>
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Status
+                          <Select
+                            value={entry.status}
+                            onValueChange={(v) => update(entry.key, { status: v === "unpaid" ? "unpaid" : "paid" })}
+                          >
+                            <SelectTrigger className="mt-1 h-10 w-full text-foreground">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="paid">Settled</SelectItem>
+                              <SelectItem value="unpaid">Unpaid</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </label>
+                      </div>
+                    </motion.li>
+                  ))}
+                </ul>
+
+                <button
+                  type="button"
+                  onClick={() => setEntries((list) => [...list, blankEntry()])}
+                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Plus className="h-4 w-4" /> Add another entry
+                </button>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+                  <button type="button" className={btnOutline} onClick={() => setStep("speak")}>
+                    <ArrowLeft className="h-4 w-4" /> Back
+                  </button>
+                  <button type="button" className={btnPrimary} disabled={valid.length === 0} onClick={save}>
+                    <Check className="h-4 w-4" />
+                    {valid.length === 0
+                      ? "Add an amount to save"
+                      : `Save ${valid.length === 1 ? "entry" : `${valid.length} entries`} · ${inr(valid.reduce((s, e) => s + Number(e.amount), 0))}`}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </DialogContent>
+      </Dialog>
+    </RecorderContext.Provider>
+  );
+}
