@@ -9,7 +9,22 @@ export function signedInr(amount: number): string {
 }
 
 export function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const d = new Date(iso);
+  const now = new Date();
+  const timeStr = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const txnKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+  if (txnKey === todayKey) return timeStr;
+
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yKey = `${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`;
+  if (txnKey === yKey) return `Yesterday · ${timeStr}`;
+
+  const dateStr = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return `${dateStr} · ${timeStr}`;
 }
 
 export function initials(name: string): string {

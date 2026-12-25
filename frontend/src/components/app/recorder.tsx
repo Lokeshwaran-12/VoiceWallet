@@ -51,6 +51,7 @@ async function extractFromBackend(transcript: string, language_code: string): Pr
       party: String(item.party ?? ""),
       status: "paid" as const,
       original_text: String(item.original_text ?? transcript),
+      resolved_timestamp: item.timestamp ? String(item.timestamp) : undefined,
       needs_review: validation ? Boolean(validation.needs_review) : false,
       suspicion_score: validation ? Number(validation.suspicion_score) : 0,
     };

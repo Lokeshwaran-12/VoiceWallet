@@ -2,6 +2,7 @@ import os
 import json
 import re
 import asyncio
+from datetime import datetime, timedelta
 from google import genai
 from google.genai import types
 
@@ -10,28 +11,80 @@ GEMINI_MODEL = "gemini-2.5-flash"
 
 EXTRACT_PROMPT = """Extract all transactions from this Indian language text.
 Return ONLY a JSON array (not an object). Each item must have these exact fields:
-type (expense or income), item, amount, category, payment_method, party, original_text
+type (expense or income), item, amount, category, payment_method, party, original_text, date_hint
 
 Rules:
-- "X ne diya" or "X paid" → income, party = X
+- "X ne diya" or "X paid" or "X se mila" → income, party = X
 - "X liya" or "X kharida" → expense
 - Default payment_method is Cash
 - Return array even if only one transaction
+- For date_hint: extract any date reference from text. Use these exact values:
+  * "today" if today / aaj / innaiku / inru
+  * "yesterday" if yesterday / kal / nettru / nethe
+  * "day_before_yesterday" if two days ago / parson / munnadi
+  * "N_days_ago" (e.g. "3_days_ago") if N days ago
+  * "this_month_DD" (e.g. "this_month_15") if they say 15th this month / Dec 15 / month 15
+  * "last_week" if last week
+  * null if no date mentioned (default to today)
+
+Examples:
+- "yesterday I paid 500 for food" → date_hint: "yesterday"
+- "this month 15th I bought movie ticket 550" → date_hint: "this_month_15"
+- "3 days ago petrol 100" → date_hint: "3_days_ago"
+- "nettru auto 80 diya" → date_hint: "yesterday"
+- "innaiku sabzi 150 liya" → date_hint: "today"
 
 Transcript: {transcript}
 
 Output (JSON array only):"""
 
 
+def resolve_date_hint(date_hint: str | None) -> str:
+    """Convert date hint string to ISO date string."""
+    today = datetime.now().date()
+
+    if not date_hint or date_hint == "today":
+        return datetime.now().isoformat()
+
+    if date_hint == "yesterday":
+        d = today - timedelta(days=1)
+        return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+
+    if date_hint == "day_before_yesterday":
+        d = today - timedelta(days=2)
+        return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+
+    if date_hint == "last_week":
+        d = today - timedelta(days=7)
+        return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+
+    # N_days_ago
+    days_ago = re.match(r"(\d+)_days_ago", date_hint)
+    if days_ago:
+        n = int(days_ago.group(1))
+        d = today - timedelta(days=n)
+        return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+
+    # this_month_DD
+    month_day = re.match(r"this_month_(\d+)", date_hint)
+    if month_day:
+        day = int(month_day.group(1))
+        try:
+            d = today.replace(day=day)
+            return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+        except ValueError:
+            pass
+
+    # Default fallback
+    return datetime.now().isoformat()
+
+
 def _clean_json(text: str) -> list:
     text = text.strip()
-    # Try to find array first
     match = re.search(r'\[.*\]', text, re.DOTALL)
     if match:
         result = json.loads(match.group())
-        # If it's a list return as is, if single dict wrap in list
         return result if isinstance(result, list) else [result]
-    # Try parsing as-is
     result = json.loads(text)
     return result if isinstance(result, list) else [result]
 
@@ -45,7 +98,14 @@ def _call_gemini(transcript: str) -> list:
     )
     raw = response.text.strip()
     print(f"Gemini raw response: {raw[:200]}")
-    return _clean_json(raw)
+    items = _clean_json(raw)
+
+    # Resolve date hints to actual timestamps
+    for item in items:
+        date_hint = item.pop("date_hint", None)
+        item["timestamp"] = resolve_date_hint(date_hint)
+
+    return items
 
 
 async def extract_transactions(transcript: str) -> list:

@@ -22,7 +22,7 @@ export function AgentOrb({ onClick, active = false }: Props) {
       initial={{ scale: 0, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: "spring", stiffness: 260, damping: 20 }}
-      aria-label="Open financial assistant"
+      aria-label="Open wallet.ai"
     >
       <Bot className="h-6 w-6" />
       {active && (

@@ -94,7 +94,7 @@ export function saveEntries(entries: DraftEntry[], language: string): number {
       party: e.party.trim() || null,
       original_text: e.original_text,
       language,
-      timestamp: now,
+      timestamp: e.resolved_timestamp ?? now,
       has_bill: false,
       status: e.status,
     }));

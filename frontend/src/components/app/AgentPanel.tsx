@@ -148,9 +148,9 @@ export function AgentPanel({ open, onClose }: Props) {
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <div>
-                <p className="font-semibold text-foreground">Ask your wallet</p>
+                <p className="font-semibold text-foreground">wallet.ai</p>
                 <p className="text-xs text-muted-foreground">
-                  Powered by Sarvam 105B · Bulbul · Dictate
+                  Sarvam 105B · Bulbul · Dictate
                 </p>
               </div>
               <button

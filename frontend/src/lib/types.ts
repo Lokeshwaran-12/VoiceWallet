@@ -33,6 +33,7 @@ export interface DraftEntry {
   party: string;
   status: TxnStatus;
   original_text: string;
+  resolved_timestamp?: string; // date resolved from speech (e.g. "yesterday" → actual ISO)
 }
 
 export const CATEGORIES = [
