@@ -98,7 +98,8 @@ function Dashboard() {
 
         <Reveal delay={0.08}>
           <section aria-label="Money movement today" className={cn(card, "flex h-full flex-col p-7 sm:p-9")}>
-            <p className="eyebrow">Net today</p>
+            <HealthScoreCard />
+            <p className="eyebrow mt-5">Net today</p>
             <p className={cn("display mt-3 text-6xl sm:text-7xl", net < 0 ? "text-expense" : "text-foreground")}>
               {net < 0 ? "−" : ""}
               <CountUp value={Math.abs(net)} format={inr} />
@@ -125,10 +126,6 @@ function Dashboard() {
           </section>
         </Reveal>
       </div>
-
-      <Reveal delay={0.1} className="mt-5">
-        <HealthScoreCard />
-      </Reveal>
 
       <Reveal delay={0.12} className="mt-10">
         <div className="mb-3 flex items-center justify-between">

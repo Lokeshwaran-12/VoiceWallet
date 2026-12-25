@@ -23,9 +23,9 @@ export function HealthScoreCard() {
     return (
       <div
         style={{
-          backgroundColor: "#FFFFFF",
-          borderRadius: 12,
-          padding: "14px 16px",
+          backgroundColor: "#F3F4F6",
+          borderRadius: 10,
+          padding: "12px 14px",
           border: "1px solid #E5E7EB",
           display: "flex",
           alignItems: "center",
@@ -57,10 +57,10 @@ export function HealthScoreCard() {
   return (
     <div
       style={{
-        backgroundColor: "#FFFFFF",
-        borderRadius: 12,
-        padding: "14px 16px",
-        border: "1px solid #E5E7EB",
+        backgroundColor: bg,
+        borderRadius: 10,
+        padding: "12px 14px",
+        border: `1px solid ${color}25`,
         display: "flex",
         alignItems: "center",
         gap: 12,
