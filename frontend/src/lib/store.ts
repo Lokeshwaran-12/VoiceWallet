@@ -16,17 +16,24 @@ let state: LedgerState = EMPTY;
 let loaded = false;
 const listeners = new Set<() => void>();
 
+const LANG_KEY = "voicewallet_lang";
+
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (!raw) return;
+    // Read dedicated language key as fallback (persists even before first transaction)
+    const savedLang = window.localStorage.getItem(LANG_KEY) ?? DEFAULT_LANGUAGE;
+    if (!raw) {
+      state = { ...EMPTY, language: savedLang };
+      return;
+    }
     const parsed = JSON.parse(raw) as Partial<LedgerState>;
     state = {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       parties: Array.isArray(parsed.parties) ? parsed.parties : [],
-      language: typeof parsed.language === "string" ? parsed.language : DEFAULT_LANGUAGE,
+      language: typeof parsed.language === "string" ? parsed.language : savedLang,
     };
   } catch {
     state = EMPTY;
@@ -161,6 +168,8 @@ export function setPartyPhone(id: string, phone: string) {
 
 export function setLanguage(language: string) {
   load();
+  // Save to dedicated key for instant persistence even before any transactions exist
+  try { window.localStorage.setItem(LANG_KEY, language); } catch {}
   commit({ ...state, language });
 }
 

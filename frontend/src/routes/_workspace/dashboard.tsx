@@ -43,6 +43,7 @@ function Dashboard() {
   const { open } = useRecorder();
   const today = todayTransactions(transactions);
   const { received, paid, net } = totals(today);
+  const otherDatesCount = transactions.length - today.length;
   const lang = getLanguage(language);
   const dateLabel = hydrated
     ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
@@ -139,18 +140,28 @@ function Dashboard() {
             <EmptyState
               title="No entries today"
               hint={
-                transactions.length === 0
-                  ? "Record your first sale or expense, or load an example shop to look around."
-                  : "Tap record and say what you sold or spent."
+                otherDatesCount > 0
+                  ? `${otherDatesCount} ${otherDatesCount === 1 ? "entry" : "entries"} recorded on other dates — check History to see them.`
+                  : transactions.length === 0
+                    ? "Record your first sale or expense, or load an example shop to look around."
+                    : "Tap record and say what you sold or spent."
               }
             >
-              <button type="button" className={btnPrimary} onClick={() => open()}>
-                <Mic className="h-4 w-4" /> Record an entry
-              </button>
-              {hydrated && transactions.length === 0 && (
-                <button type="button" className={btnOutline} onClick={loadSample}>
-                  Load example data
-                </button>
+              {otherDatesCount > 0 ? (
+                <Link to="/history" className={btnPrimary}>
+                  View in History <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <>
+                  <button type="button" className={btnPrimary} onClick={() => open()}>
+                    <Mic className="h-4 w-4" /> Record an entry
+                  </button>
+                  {hydrated && transactions.length === 0 && (
+                    <button type="button" className={btnOutline} onClick={loadSample}>
+                      Load example data
+                    </button>
+                  )}
+                </>
               )}
             </EmptyState>
           ) : (

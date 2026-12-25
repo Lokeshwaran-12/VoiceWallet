@@ -4,9 +4,11 @@ import { useLedger } from "@/lib/store";
 import { fetchHealthScore, getHealthColor, getHealthBg, getConcernText, type HealthScore } from "@/lib/prism";
 import { ShieldCheck } from "lucide-react";
 
-// Cache: store last result + the transaction count it was computed for
+// Cache: store last result, count it was computed for, and timestamp
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 let cachedScore: HealthScore | null = null;
 let cachedCount = -1;
+let cachedAt = 0;
 
 export function HealthScoreCard() {
   const { transactions } = useLedger();
@@ -17,8 +19,11 @@ export function HealthScoreCard() {
   useEffect(() => {
     if (transactions.length === 0) return;
 
-    // Use cache if transaction count hasn't changed
-    if (transactions.length === cachedCount && cachedScore) {
+    // Use cache if count unchanged AND within TTL
+    const cacheValid = cachedScore &&
+      transactions.length === cachedCount &&
+      (Date.now() - cachedAt) < CACHE_TTL;
+    if (cacheValid) {
       setHealth(cachedScore);
       return;
     }
@@ -31,6 +36,7 @@ export function HealthScoreCard() {
       if (result) {
         cachedScore = result;
         cachedCount = transactions.length;
+        cachedAt = Date.now();
         setHealth(result);
       }
       setLoading(false);
