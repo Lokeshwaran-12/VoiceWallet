@@ -57,7 +57,14 @@ def build_context(transactions: list) -> str:
     return "\n".join(lines) if lines else "No valid transactions found."
 
 
+LANG_NORMALIZE = {
+    "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN",
+    "ml": "ml-IN", "kn": "kn-IN", "en": "en-IN",
+    "bn": "bn-IN", "gu": "gu-IN", "mr": "mr-IN", "pa": "pa-IN",
+}
+
 async def ask_agent(question: str, transactions: list, language_code: str = "hi-IN") -> dict:
+    language_code = LANG_NORMALIZE.get(language_code, language_code)
     context = build_context(transactions)
     today_str = datetime.now().strftime("%d %B %Y")
 

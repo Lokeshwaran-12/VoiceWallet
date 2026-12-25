@@ -79,7 +79,7 @@ export function AgentPanel({ open, onClose }: Props) {
       const form = new FormData();
       form.append("file", blob, "question.webm");
       form.append("transactions", JSON.stringify(transactions));
-      form.append("language_code", lang.code);
+      form.append("language_code", lang.speech);
 
       const res = await fetch(`${API_URL}/api/agent/ask-voice`, { method: "POST", body: form });
       if (!res.ok) throw new Error("Agent error");

@@ -15,7 +15,16 @@ MIME_TYPES = {
 }
 
 
+LANG_NORMALIZE = {
+    "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN",
+    "ml": "ml-IN", "kn": "kn-IN", "en": "en-IN",
+    "bn": "bn-IN", "gu": "gu-IN", "mr": "mr-IN", "pa": "pa-IN",
+}
+
+
 async def dictate_audio(audio_bytes: bytes, filename: str, language_code: str = "unknown") -> dict:
+    # Normalize short codes like "ta" → "ta-IN"
+    language_code = LANG_NORMALIZE.get(language_code, language_code)
     ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ".webm"
     mime = MIME_TYPES.get(ext, "audio/webm")
 
