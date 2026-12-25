@@ -30,6 +30,59 @@ interface DraftEntryWithValidation extends DraftEntry {
   suspicion_score?: number;
 }
 
+// Resolve date_hint using LOCAL browser time (avoids server UTC vs user timezone issue)
+function resolveDateHint(hint: string | null | undefined): string {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
+
+  if (!hint || hint === "today") return now.toISOString();
+
+  if (hint === "yesterday") {
+    today.setDate(today.getDate() - 1);
+    return today.toISOString();
+  }
+  if (hint === "day_before_yesterday") {
+    today.setDate(today.getDate() - 2);
+    return today.toISOString();
+  }
+  if (hint === "last_week") {
+    today.setDate(today.getDate() - 7);
+    return today.toISOString();
+  }
+
+  const daysAgo = hint.match(/^(\d+)_days_ago$/);
+  if (daysAgo) {
+    today.setDate(today.getDate() - parseInt(daysAgo[1]!));
+    return today.toISOString();
+  }
+
+  const thisMonth = hint.match(/^this_month_(\d+)$/);
+  if (thisMonth) {
+    const d = new Date(today.getFullYear(), today.getMonth(), parseInt(thisMonth[1]!), 12, 0, 0);
+    return d.toISOString();
+  }
+
+  const specific = hint.match(/^(\d{4})_(\d{1,2})_(\d{1,2})$/);
+  if (specific) {
+    const d = new Date(parseInt(specific[1]!), parseInt(specific[2]!) - 1, parseInt(specific[3]!), 12, 0, 0);
+    return d.toISOString();
+  }
+
+  return now.toISOString();
+}
+
+function dateLabel(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const dStr = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+  const yStr = `${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`;
+  if (dStr === todayStr) return "Today";
+  if (dStr === yStr) return "Yesterday";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 async function extractFromBackend(transcript: string, language_code: string): Promise<DraftEntryWithValidation[]> {
   const res = await fetch(`${API_URL}/api/extract`, {
     method: "POST",
@@ -51,7 +104,7 @@ async function extractFromBackend(transcript: string, language_code: string): Pr
       party: String(item.party ?? ""),
       status: "paid" as const,
       original_text: String(item.original_text ?? transcript),
-      resolved_timestamp: item.timestamp ? String(item.timestamp) : undefined,
+      resolved_timestamp: resolveDateHint(item.date_hint as string ?? null),
       needs_review: validation ? Boolean(validation.needs_review) : false,
       suspicion_score: validation ? Number(validation.suspicion_score) : 0,
     };
@@ -437,6 +490,47 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                             className="mt-1 h-10 text-base font-semibold text-foreground"
                           />
                         </label>
+                      </div>
+
+                      {/* Date selector */}
+                      <div className="mt-3">
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Date</p>
+                        <div className="flex gap-2 flex-wrap">
+                          {["Today", "Yesterday"].map((label) => {
+                            const ts = label === "Today"
+                              ? resolveDateHint("today")
+                              : resolveDateHint("yesterday");
+                            const entryLabel = dateLabel(entry.resolved_timestamp ?? new Date().toISOString());
+                            const isActive = entryLabel === label;
+                            return (
+                              <button
+                                key={label}
+                                type="button"
+                                onClick={() => update(entry.key, { resolved_timestamp: ts })}
+                                className={cn(
+                                  "h-8 rounded-lg px-3 text-xs font-medium border transition-colors",
+                                  isActive
+                                    ? "border-foreground bg-foreground text-background"
+                                    : "border-input bg-card text-muted-foreground hover:border-foreground"
+                                )}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                          <input
+                            type="date"
+                            value={(entry.resolved_timestamp ?? new Date().toISOString()).split("T")[0]}
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                update(entry.key, {
+                                  resolved_timestamp: new Date(e.target.value + "T12:00:00").toISOString()
+                                });
+                              }
+                            }}
+                            className="h-8 rounded-lg border border-input bg-card px-2 text-xs text-muted-foreground hover:border-foreground"
+                          />
+                        </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">

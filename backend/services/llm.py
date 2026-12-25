@@ -105,10 +105,9 @@ def _clean_json(text: str) -> list:
 
 
 def _resolve_items(items: list) -> list:
-    """Resolve date hints to actual timestamps for all extracted items."""
-    for item in items:
-        date_hint = item.pop("date_hint", None)
-        item["timestamp"] = resolve_date_hint(date_hint)
+    """Keep date_hint as-is so the frontend can resolve using local timezone."""
+    # We do NOT resolve dates on the server (server is UTC, user may be IST/other)
+    # Frontend will resolve date_hint using local time for correct date
     return items
 
 
