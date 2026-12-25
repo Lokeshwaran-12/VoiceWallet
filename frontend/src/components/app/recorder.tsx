@@ -8,67 +8,46 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceOrb } from "@/components/app/VoiceOrb";
 import { getLanguage } from "@/lib/languages";
-import { blankEntry, parseEntries } from "@/lib/parse";
-
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
-
-async function extractFromBackend(transcript: string): Promise<DraftEntry[]> {
-  try {
-    const res = await fetch(`${API_URL}/api/extract`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ transcript, language_code: "unknown" }),
-    });
-    if (!res.ok) throw new Error("Backend error");
-    const data = await res.json();
-    let counter = Date.now();
-    return (data.items ?? []).map((item: Record<string, unknown>) => ({
-      key: `draft-${counter++}`,
-      type: (item.type === "income" ? "income" : "expense") as "income" | "expense",
-      item: String(item.item ?? ""),
-      amount: Number(item.amount) || 0,
-      category: String(item.category ?? "Other"),
-      payment_method: String(item.payment_method ?? "Cash"),
-      party: String(item.party ?? ""),
-      status: "paid" as const,
-      original_text: String(item.original_text ?? transcript),
-    }));
-  } catch {
-    // Fall back to client-side parser if backend is unavailable
-    return parseEntries(transcript);
-  }
-}
+import { blankEntry } from "@/lib/parse";
 import { saveEntries, useLedger } from "@/lib/store";
 import { CATEGORIES, PAYMENT_METHODS, type DraftEntry } from "@/lib/types";
 import { btnGhost, btnOutline, btnPrimary } from "@/lib/ui";
 import { inr } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-interface RecognitionResult {
-  isFinal: boolean;
-  0: { transcript: string };
-}
-interface RecognitionEvent {
-  resultIndex: number;
-  results: ArrayLike<RecognitionResult>;
-}
-interface Recognition {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: RecognitionEvent) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-type RecognitionCtor = new () => Recognition;
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-function getRecognition(): RecognitionCtor | undefined {
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+async function transcribeAudio(blob: Blob): Promise<{ transcript: string; language_code: string }> {
+  const form = new FormData();
+  form.append("file", blob, "recording.webm");
+  const res = await fetch(`${API_URL}/api/transcribe`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`Saaras error ${res.status}`);
+  return res.json();
 }
+
+async function extractFromBackend(transcript: string, language_code: string): Promise<DraftEntry[]> {
+  const res = await fetch(`${API_URL}/api/extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, language_code }),
+  });
+  if (!res.ok) throw new Error(`Extract error ${res.status}`);
+  const data = await res.json();
+  let counter = Date.now();
+  return (data.items ?? []).map((item: Record<string, unknown>) => ({
+    key: `draft-${counter++}`,
+    type: (item.type === "income" ? "income" : "expense") as "income" | "expense",
+    item: String(item.item ?? ""),
+    amount: Number(item.amount) || 0,
+    category: String(item.category ?? "Other"),
+    payment_method: String(item.payment_method ?? "Cash"),
+    party: String(item.party ?? ""),
+    status: "paid" as const,
+    original_text: String(item.original_text ?? transcript),
+  }));
+}
+
+type RecordingState = "idle" | "recording" | "transcribing" | "extracting";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
@@ -86,108 +65,123 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<"speak" | "confirm">("speak");
   const [transcript, setTranscript] = useState("");
-  const [interim, setInterim] = useState("");
-  const [listening, setListening] = useState(false);
-  const [supported, setSupported] = useState(true);
+  const [recordingState, setRecordingState] = useState<RecordingState>("idle");
   const [message, setMessage] = useState("");
   const [entries, setEntries] = useState<DraftEntry[]>([]);
   const [seconds, setSeconds] = useState(0);
-  const [extracting, setExtracting] = useState(false);
-  const recognition = useRef<Recognition | null>(null);
-  const heard = Boolean(`${transcript}${interim}`.trim());
+
+  const mediaRecorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+
+  const isRecording = recordingState === "recording";
+  const isBusy = recordingState === "transcribing" || recordingState === "extracting";
+  const heard = Boolean(transcript.trim());
 
   useEffect(() => {
-    if (!listening) return;
+    if (!isRecording) return;
     const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(id);
-  }, [listening]);
-
-  const stop = useCallback(() => {
-    recognition.current?.stop();
-    setListening(false);
-  }, []);
+  }, [isRecording]);
 
   const open = useCallback((prefill?: string) => {
     setStep("speak");
     setTranscript(prefill ?? "");
-    setInterim("");
     setMessage("");
     setEntries([]);
     setSeconds(0);
-    setSupported(Boolean(getRecognition()));
+    setRecordingState("idle");
     setIsOpen(true);
   }, []);
 
   useEffect(() => {
     if (!isOpen) {
-      recognition.current?.abort();
-      recognition.current = null;
-      setListening(false);
+      mediaRecorder.current?.stop();
+      mediaRecorder.current = null;
+      setRecordingState("idle");
     }
   }, [isOpen]);
 
-  const start = () => {
-    const Ctor = getRecognition();
-    if (!Ctor) {
-      setSupported(false);
-      return;
-    }
+  const startRecording = async () => {
     setMessage("");
-    const rec = new Ctor();
-    rec.lang = lang.speech;
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.onresult = (e) => {
-      let live = "";
-      let final = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const result = e.results[i];
-        if (!result) continue;
-        if (result.isFinal) final += result[0].transcript;
-        else live += result[0].transcript;
-      }
-      if (final) setTranscript((prev) => `${prev} ${final}`.trim());
-      setInterim(live);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        setMessage("Microphone access is blocked. Allow it in your browser, or type the entry below.");
-      } else if (e.error === "no-speech") {
-        setMessage("We didn't hear anything. Tap the mic and try again.");
-      } else if (e.error !== "aborted") {
-        setMessage("Listening stopped unexpectedly. Tap the mic to try again, or type the entry.");
-      }
-    };
-    rec.onend = () => {
-      setListening(false);
-      setInterim("");
-    };
-    recognition.current = rec;
     try {
-      rec.start();
-      setListening(true);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      chunks.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
+      recorder.onstop = handleRecordingStop;
+      recorder.start();
+      mediaRecorder.current = recorder;
+      setSeconds(0);
+      setRecordingState("recording");
     } catch {
-      setMessage("The microphone could not start. Type the entry below instead.");
+      setMessage("Microphone access is blocked. Allow it in your browser, or type the entry below.");
     }
   };
 
-  const extract = async () => {
-    stop();
-    const text = `${transcript} ${interim}`.trim();
-    if (!text) return;
-    setExtracting(true);
+  const stopRecording = () => {
+    mediaRecorder.current?.stop();
+    mediaRecorder.current?.stream.getTracks().forEach((t) => t.stop());
+  };
+
+  const handleRecordingStop = async () => {
+    setRecordingState("transcribing");
     setMessage("");
     try {
-      const found = await extractFromBackend(text);
+      const blob = new Blob(chunks.current, { type: "audio/webm" });
+      const { transcript: text, language_code } = await transcribeAudio(blob);
+      if (!text.trim()) {
+        setMessage("We didn't hear anything. Tap the mic and try again.");
+        setRecordingState("idle");
+        return;
+      }
+      setTranscript(text);
+      setRecordingState("extracting");
+      const found = await extractFromBackend(text, language_code);
+      if (found.length === 0) {
+        setMessage('We couldn\'t find an amount. Say or type it with the number, like "paid 600 for auto".');
+        setRecordingState("idle");
+        return;
+      }
+      setEntries(found);
+      setStep("confirm");
+      setRecordingState("idle");
+    } catch (e) {
+      setMessage("Something went wrong. Try again or type the entry below.");
+      setRecordingState("idle");
+    }
+  };
+
+  const handleToggle = () => {
+    if (isRecording) stopRecording();
+    else if (!isBusy) startRecording();
+  };
+
+  const handleManualExtract = async () => {
+    const text = transcript.trim();
+    if (!text) return;
+    setRecordingState("extracting");
+    setMessage("");
+    try {
+      const found = await extractFromBackend(text, lang.code);
       if (found.length === 0) {
         setMessage('We couldn\'t find an amount. Say or type it with the number, like "paid 600 for auto".');
         return;
       }
       setEntries(found);
       setStep("confirm");
+    } catch {
+      setMessage("Something went wrong. Try again.");
     } finally {
-      setExtracting(false);
+      setRecordingState("idle");
     }
+  };
+
+  const statusText = () => {
+    if (recordingState === "transcribing") return "Transcribing with Saaras…";
+    if (recordingState === "extracting") return "Extracting with Gemini…";
+    if (isRecording) return "Recording… tap to stop";
+    if (heard) return "Tap to record again";
+    return "Tap the button and start talking";
   };
 
   const update = (key: string, patch: Partial<DraftEntry>) =>
@@ -234,56 +228,54 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                         aria-hidden
                         className={cn(
                           "h-2.5 w-2.5 rounded-full",
-                          listening ? "animate-pulse bg-expense" : "bg-navy-foreground/35",
+                          isRecording ? "animate-pulse bg-expense" :
+                          isBusy ? "animate-pulse bg-peach" :
+                          "bg-navy-foreground/35",
                         )}
                       />
-                      {listening ? "Live" : heard ? "Paused" : "Ready"}
-                      <span className="tabular-nums text-navy-foreground/60">{clock(seconds)}</span>
+                      {isRecording ? "Recording" : isBusy ? "Processing" : heard ? "Paused" : "Ready"}
+                      {isRecording && (
+                        <span className="tabular-nums text-navy-foreground/60">{clock(seconds)}</span>
+                      )}
                     </span>
                     <span className="text-navy-foreground/60">{lang.label}</span>
                   </div>
 
-                  <VoiceOrb listening={listening} disabled={!supported} onToggle={listening ? stop : start} />
+                  <VoiceOrb
+                    listening={isRecording || isBusy}
+                    disabled={isBusy}
+                    onToggle={handleToggle}
+                  />
 
                   <p className="text-center text-sm text-navy-foreground/70" aria-live="polite">
-                    {!supported
-                      ? "Voice input isn't available in this browser. Type the entry below."
-                      : listening
-                        ? "Listening… tap the button to stop"
-                        : heard
-                          ? "Tap to keep talking"
-                          : "Tap the button and start talking"}
+                    {statusText()}
                   </p>
 
                   <div className="mx-auto mt-4 flex min-h-20 max-w-md items-center justify-center text-center">
-                    {listening ? (
+                    {isBusy ? (
+                      <p className="display text-xl text-navy-foreground/70">
+                        {recordingState === "transcribing" ? "Sending to Saaras v4…" : "Extracting with Gemini…"}
+                      </p>
+                    ) : heard ? (
                       <p className="display text-2xl leading-snug sm:text-[1.75rem]">
-                        {heard ? (
-                          <>
-                            {transcript} <span className="text-navy-foreground/55">{interim}</span>
-                          </>
-                        ) : (
-                          <span className="text-navy-foreground/45">Go ahead, we're listening</span>
-                        )}
-                        <span
-                          aria-hidden
-                          className="ml-1 inline-block h-6 w-0.5 translate-y-1 animate-pulse rounded-full bg-peach"
-                        />
+                        {transcript}
+                      </p>
+                    ) : !isRecording ? (
+                      <p className="text-sm text-navy-foreground/55">
+                        Try saying
+                        <span className="display mt-1 block text-xl text-navy-foreground/85">
+                          "Sold 12 saris to Meena for 8,400 by UPI"
+                        </span>
                       </p>
                     ) : (
-                      !heard && (
-                        <p className="text-sm text-navy-foreground/55">
-                          Try saying
-                          <span className="display mt-1 block text-xl text-navy-foreground/85">
-                            “Sold 12 saris to Meena for 8,400 by UPI”
-                          </span>
-                        </p>
-                      )
+                      <p className="display text-xl text-navy-foreground/55">
+                        Listening…
+                      </p>
                     )}
                   </div>
                 </div>
 
-                {!listening && (
+                {!isRecording && !isBusy && (
                   <div className="mt-5">
                     <label htmlFor="transcript" className="text-sm font-medium">
                       {heard ? "What we heard" : "Or type it"}
@@ -291,16 +283,14 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                     <Textarea
                       id="transcript"
                       value={transcript}
-                      onChange={(e) => {
-                        setTranscript(e.target.value);
-                        setInterim("");
-                      }}
+                      onChange={(e) => setTranscript(e.target.value)}
                       rows={2}
                       placeholder="Sold 12 saris to Meena for 8,400 by UPI and paid 600 for auto"
                       className="mt-2 resize-none rounded-xl bg-card text-base"
                     />
                   </div>
                 )}
+
                 {message && (
                   <p role="alert" className="mt-3 text-sm text-expense">
                     {message}
@@ -312,20 +302,20 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                     type="button"
                     className={btnGhost}
                     onClick={() => {
-                      stop();
                       setEntries([blankEntry()]);
                       setStep("confirm");
                     }}
+                    disabled={isBusy || isRecording}
                   >
                     Enter by hand
                   </button>
                   <button
                     type="button"
                     className={btnPrimary}
-                    disabled={!`${transcript}${interim}`.trim() || extracting}
-                    onClick={extract}
+                    disabled={!heard || isBusy || isRecording}
+                    onClick={handleManualExtract}
                   >
-                    {extracting ? "Extracting…" : "Review entries"}
+                    {recordingState === "extracting" ? "Extracting…" : "Review entries"}
                   </button>
                 </div>
               </motion.div>
@@ -427,27 +417,20 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                             </SelectTrigger>
                             <SelectContent>
                               {CATEGORIES.map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
-                                </SelectItem>
+                                <SelectItem key={c} value={c}>{c}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         </label>
                         <label className="text-xs font-medium text-muted-foreground">
                           Paid by
-                          <Select
-                            value={entry.payment_method}
-                            onValueChange={(v) => update(entry.key, { payment_method: v })}
-                          >
+                          <Select value={entry.payment_method} onValueChange={(v) => update(entry.key, { payment_method: v })}>
                             <SelectTrigger className="mt-1 h-10 w-full text-foreground">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                               {PAYMENT_METHODS.map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
-                                </SelectItem>
+                                <SelectItem key={c} value={c}>{c}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
