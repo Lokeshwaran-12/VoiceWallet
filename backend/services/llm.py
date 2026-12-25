@@ -2,12 +2,16 @@ import os
 import json
 import re
 import asyncio
+import httpx
 from datetime import datetime, timedelta
 from google import genai
 from google.genai import types
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = "gemini-2.5-flash"
+
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+SARVAM_FALLBACK_MODEL = "sarvam-105b-conversations"
 
 EXTRACT_PROMPT = """Extract all transactions from this Indian language text.
 Return ONLY a JSON array (not an object). Each item must have these exact fields:
@@ -64,14 +68,12 @@ def resolve_date_hint(date_hint: str | None) -> str:
         d = today - timedelta(days=7)
         return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
 
-    # N_days_ago
     days_ago = re.match(r"(\d+)_days_ago", date_hint)
     if days_ago:
         n = int(days_ago.group(1))
         d = today - timedelta(days=n)
         return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
 
-    # this_month_DD
     month_day = re.match(r"this_month_(\d+)", date_hint)
     if month_day:
         day = int(month_day.group(1))
@@ -81,7 +83,6 @@ def resolve_date_hint(date_hint: str | None) -> str:
         except ValueError:
             pass
 
-    # YYYY_MM_DD — specific date with month (e.g. "2026_11_15" = Nov 15 2026)
     specific = re.match(r"(\d{4})_(\d{1,2})_(\d{1,2})", date_hint)
     if specific:
         try:
@@ -90,7 +91,6 @@ def resolve_date_hint(date_hint: str | None) -> str:
         except ValueError:
             pass
 
-    # Default fallback
     return datetime.now().isoformat()
 
 
@@ -104,6 +104,16 @@ def _clean_json(text: str) -> list:
     return result if isinstance(result, list) else [result]
 
 
+def _resolve_items(items: list) -> list:
+    """Resolve date hints to actual timestamps for all extracted items."""
+    for item in items:
+        date_hint = item.pop("date_hint", None)
+        item["timestamp"] = resolve_date_hint(date_hint)
+    return items
+
+
+# ─── Primary: Gemini 2.5 Flash ───────────────────────────────────────────────
+
 def _call_gemini(transcript: str) -> list:
     client = genai.Client(api_key=GEMINI_API_KEY)
     response = client.models.generate_content(
@@ -112,24 +122,60 @@ def _call_gemini(transcript: str) -> list:
         config=types.GenerateContentConfig(temperature=0.1),
     )
     raw = response.text.strip()
-    print(f"Gemini raw response: {raw[:200]}")
-    items = _clean_json(raw)
+    print(f"[Gemini] raw: {raw[:150]}")
+    return _resolve_items(_clean_json(raw))
 
-    # Resolve date hints to actual timestamps
-    for item in items:
-        date_hint = item.pop("date_hint", None)
-        item["timestamp"] = resolve_date_hint(date_hint)
 
-    return items
+# ─── Fallback: Sarvam 105B via Token Factory ─────────────────────────────────
 
+async def _call_sarvam_fallback(transcript: str) -> list:
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            "https://api.sarvam.ai/v2/chat/completions",
+            headers={
+                "api-subscription-key": SARVAM_API_KEY,
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": SARVAM_FALLBACK_MODEL,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You are a financial data extraction assistant. Always return valid JSON array only.",
+                    },
+                    {
+                        "role": "user",
+                        "content": EXTRACT_PROMPT.format(transcript=transcript),
+                    },
+                ],
+                "temperature": 0.1,
+                "max_tokens": 1024,
+            },
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        print(f"[Sarvam fallback] raw: {content[:150]}")
+        return _resolve_items(_clean_json(content))
+
+
+# ─── Main: Gemini first, Sarvam fallback ────────────────────────────────────
 
 async def extract_transactions(transcript: str) -> list:
+    # Primary: Gemini 2.5 Flash
     try:
         result = await asyncio.to_thread(_call_gemini, transcript)
-        print(f"Extracted {len(result)} transactions")
+        print(f"[Gemini] extracted {len(result)} transactions")
         return result
     except Exception as e:
-        print(f"Gemini extraction error: {type(e).__name__}: {e}")
+        print(f"[Gemini] failed: {type(e).__name__}: {e} — trying Sarvam fallback")
+
+    # Fallback: Sarvam 105B
+    try:
+        result = await _call_sarvam_fallback(transcript)
+        print(f"[Sarvam fallback] extracted {len(result)} transactions")
+        return result
+    except Exception as e:
+        print(f"[Sarvam fallback] also failed: {type(e).__name__}: {e}")
         return []
 
 
