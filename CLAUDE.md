@@ -2,8 +2,7 @@
 
 ## Project Overview
 VoiceWallet is a multilingual voice-based expense tracker built for the Sarvam Year-End Hackathon 2026.
-
-Speak your daily expenses in any Indian language — AI listens, confirms each item, categorizes and tracks them automatically.
+Speak your daily expenses in any Indian language — AI listens, confirms, categorizes and tracks automatically.
 
 ## Hackathon Details
 - **Hackathon:** Sarvam Year-End Hackathon 2026
@@ -20,47 +19,141 @@ Speak your daily expenses in any Indian language — AI listens, confirms each i
 - **Live Demo:** https://voicewallet-eight.vercel.app/
 - **Hackathon Page:** https://www.sarvam.ai/year-end-hackathon
 
-## Sarvam APIs Used
-- **Saaras v4** — Speech to text, transcribes user speech in any Indian language
-- **Sarvam 105B** — LLM, extracts expense items and amounts from transcribed text
-- **Bulbul v4 Flash** — Text to speech, agent speaks confirmation questions back to user
-- **Mayura / Sarvam Translate** — Handles cross-language translation
+---
 
-## Core User Flow
-1. User speaks expenses in any Indian language
-   - Example: "Aaj vegetable 150 liya, auto 80 diya, shirt 999 ka liya"
-2. Saaras STT transcribes the speech
-3. Sarvam 105B extracts each item with amount
-4. Agent confirms each item one by one via voice (Bulbul TTS)
-5. User confirms or corrects by voice
-6. All confirmed items are categorized and saved
-7. Daily/weekly summary delivered by voice
+## Scoring Rules (Complete)
 
-## 5-Day Build Plan
-| Day | Task |
-|-----|------|
-| Dec 25 | Setup + Saaras STT integration, extract raw speech |
-| Dec 26 | Sarvam 105B — parse items and amounts from speech |
-| Dec 27 | Agentic confirmation loop (voice back and forth) |
-| Dec 28 | Category engine + daily summary feature |
-| Dec 29 | UI polish + README + demo video |
-| Dec 30 | Final submission |
+### Progress (max 50 pts — keep highest stage)
+| Stage | Points | Requirement |
+|-------|--------|-------------|
+| Started | 10 | Public repo + at least one Sarvam API call in code |
+| Building | 30 | Core feature works — live link does its job OR demo clip shows it |
+| Shipped | 50 | README with setup steps + working live link OR demo video submitted |
+
+### Sarvam Products
+- First 3 products: **10 pts each** = 30 pts
+- 4th product onwards: **5 pts each**
+- Product must be genuinely used in a feature (not just imported)
+
+### Build Streak
+- **5 pts per day** you commit to the repo
+- **15 pt bonus** for committing all 5 days (Dec 25–29)
+- Total possible: 5×5 + 15 = **40 pts**
+
+### Languages, Live Link, Demo, README
+| Item | Points |
+|------|--------|
+| Each Indian language working in app | 2 pts (up to 10 languages = 20 pts) |
+| Live link anyone can open and use | 10 pts |
+| Demo video of project working | 10 pts |
+| README with clear setup steps | 5 pts |
+
+### Project Score (Judges review — 0 to 50 pts)
+| Question | Points |
+|----------|--------|
+| Does it work? (start to finish usable) | 0–10 |
+| Sarvam depth (at the heart, not one small call) | 0–10 |
+| Usefulness (solves real problem for the track) | 0–10 |
+| Originality (fresh idea or new take) | 0–10 |
+| Polish (easy to use, clear README and demo) | 0–10 |
+
+### Posts
+- **4 pts per post** (up to 5 posts per day)
+- Tag @SarvamAI and @SarvamForDevs
+- Submit each via "Add a social post" form on hackathon page
+- Counter resets at 12 AM IST daily
+
+### Product Feedback
+- **10 pts** once — fill Sarvam product feedback form with registered email
+
+### Tiebreaker
+Same points → **first come first served** — whoever sent first update/post earlier ranks higher.
+
+### How Final Score Works
+- Leaderboard = **10%** of final score
+- Judges full review = **90%** of final score
+
+---
+
+## Current Score (Dec 25)
+| Category | Current | Notes |
+|----------|---------|-------|
+| Progress | 0 | Need to submit update — currently "Not started" |
+| Sarvam products | 0 | Need to submit update with GitHub repo |
+| Build streak | 5 | 1 day done |
+| Languages/Live/Demo/README | 0 | Need live backend + demo video |
+| Project score | 0 | Not scored yet |
+| Posts | 20 | 5 posts approved |
+| Product feedback | 0 | Form submitted but pending |
+| **Total** | **25** | |
+
+---
+
+## What to do DAILY to maximize score
+
+1. **Commit to GitHub every day** (Dec 25–29) → streak points
+2. **Post on X daily** (up to 5 posts) → 4 pts each → submit via form
+3. **Fill daily update form** on hackathon page with progress
+4. **Move progress stage**: Started → Building → Shipped ASAP
+
+---
+
+## Sarvam Products Used (Current)
+| # | Product | Feature | Points |
+|---|---------|---------|--------|
+| 1 | Saaras v4 | Voice expense entry STT | 10 |
+| 2 | Dictate | Agent question STT | 10 |
+| 3 | Bulbul v4-flash | Agent TTS answers | 10 |
+| 4 | Token Factory | sarvam-105b-conversations for agent | 5 |
+| 5 | Sarvam 105B | Agent Q&A | 5 |
+| 6 | Mayura | Multilingual translation | 5 |
+| 7 | Document AI | Receipt scanner | 5 |
+| 8 | Sarvam Prism | Health score + validator + router | 5 |
+| **Total** | | | **55** |
+
+### Pending Products
+| Product | Plan | Points |
+|---------|------|--------|
+| Voice Agents | Guardian Agent | +5 |
+| Content Studio | Multilingual report | +5 |
+| Cowork | Finance Chief of Staff (limited access) | +5 |
+
+---
+
+## Languages Supported (2 pts each, max 10 languages = 20 pts)
+- Hindi (hi-IN)
+- Tamil (ta-IN)
+- Telugu (te-IN)
+- Malayalam (ml-IN)
+- Kannada (kn-IN)
+- Bengali (bn-IN)
+- Gujarati (gu-IN)
+- Marathi (mr-IN)
+- Punjabi (pa-IN)
+- English (en-IN)
+
+**= 10 languages × 2 pts = 20 pts**
+
+---
 
 ## Tech Stack
-- **Frontend:** HTML / CSS / JavaScript (or React)
-- **Backend:** Node.js / Python
-- **APIs:** Sarvam AI (Saaras, 105B, Bulbul, Mayura)
-- **Deployment:** Vercel (frontend), Railway/Render (backend)
+- **Frontend:** Vite + TanStack Router + React 19 + Radix UI + Tailwind + Framer Motion (port 8080)
+- **Backend:** FastAPI Python (port 8000)
+- **LLM Extraction:** Gemini 2.5 Flash
+- **Agent LLM:** Sarvam 105B Conversations (Token Factory)
+- **Storage:** localStorage (frontend) + JSON files (backend)
+- **Deployment:** Vercel (frontend landing) + Railway/Render (backend — pending)
 
-## Supported Languages
-Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi, and more (22 Indian languages via Saaras)
+---
 
-## Points Strategy
-| Category | Points |
-|----------|--------|
-| Progress (Shipped) | 25 |
-| Sarvam products x4 | 30 |
-| Build streak (5 days) | 15 |
-| Social posts x2 | 20 |
-| Feedback form | 10 |
-| **Total** | **100** |
+## Remaining Tasks
+- [ ] Deploy backend to Railway or Render
+- [ ] Deploy real Vite frontend to Vercel
+- [ ] Record demo video
+- [ ] Write proper README with setup steps
+- [ ] Submit final update (Shipped stage = 50 pts)
+- [ ] Post daily on X (4 pts each)
+- [ ] Commit to GitHub daily
+- [ ] Add Voice Agents feature
+- [ ] Add Content Studio feature
+- [ ] Request Cowork access on Discord
