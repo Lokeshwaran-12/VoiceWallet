@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { HealthScoreCard } from "@/components/app/HealthScore";
 import { ArrowRight, Mic } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
@@ -124,6 +125,10 @@ function Dashboard() {
           </section>
         </Reveal>
       </div>
+
+      <Reveal delay={0.1} className="mt-5">
+        <HealthScoreCard />
+      </Reveal>
 
       <Reveal delay={0.12} className="mt-10">
         <div className="mb-3 flex items-center justify-between">

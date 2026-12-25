@@ -25,7 +25,12 @@ async function transcribeAudio(blob: Blob): Promise<{ transcript: string; langua
   return res.json();
 }
 
-async function extractFromBackend(transcript: string, language_code: string): Promise<DraftEntry[]> {
+interface DraftEntryWithValidation extends DraftEntry {
+  needs_review?: boolean;
+  suspicion_score?: number;
+}
+
+async function extractFromBackend(transcript: string, language_code: string): Promise<DraftEntryWithValidation[]> {
   const res = await fetch(`${API_URL}/api/extract`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -34,17 +39,22 @@ async function extractFromBackend(transcript: string, language_code: string): Pr
   if (!res.ok) throw new Error(`Extract error ${res.status}`);
   const data = await res.json();
   let counter = Date.now();
-  return (data.items ?? []).map((item: Record<string, unknown>) => ({
-    key: `draft-${counter++}`,
-    type: (item.type === "income" ? "income" : "expense") as "income" | "expense",
-    item: String(item.item ?? ""),
-    amount: Number(item.amount) || 0,
-    category: String(item.category ?? "Other"),
-    payment_method: String(item.payment_method ?? "Cash"),
-    party: String(item.party ?? ""),
-    status: "paid" as const,
-    original_text: String(item.original_text ?? transcript),
-  }));
+  return (data.items ?? []).map((item: Record<string, unknown>) => {
+    const validation = item.validation as Record<string, unknown> | null;
+    return {
+      key: `draft-${counter++}`,
+      type: (item.type === "income" ? "income" : "expense") as "income" | "expense",
+      item: String(item.item ?? ""),
+      amount: Number(item.amount) || 0,
+      category: String(item.category ?? "Other"),
+      payment_method: String(item.payment_method ?? "Cash"),
+      party: String(item.party ?? ""),
+      status: "paid" as const,
+      original_text: String(item.original_text ?? transcript),
+      needs_review: validation ? Boolean(validation.needs_review) : false,
+      suspicion_score: validation ? Number(validation.suspicion_score) : 0,
+    };
+  });
 }
 
 type RecordingState = "idle" | "recording" | "transcribing" | "extracting";
@@ -345,8 +355,19 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.06 * i }}
-                      className="rounded-2xl border border-border bg-card p-4"
+                      className={cn(
+                        "rounded-2xl border bg-card p-4",
+                        (entry as DraftEntryWithValidation).needs_review
+                          ? "border-amber-400 bg-amber-50"
+                          : "border-border"
+                      )}
                     >
+                      {(entry as DraftEntryWithValidation).needs_review && (
+                        <div className="mb-3 flex items-center gap-2 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-800">
+                          <span>⚠</span>
+                          Prism flagged this — please verify before saving
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-3">
                         <div className="inline-flex rounded-full bg-muted p-1" role="group" aria-label="Entry type">
                           {(["income", "expense"] as const).map((t) => (

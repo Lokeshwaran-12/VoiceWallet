@@ -46,6 +46,10 @@ app.include_router(agent.router, prefix="/api", tags=["Agent"])
 from routes import document_ai
 app.include_router(document_ai.router, prefix="/api", tags=["Document AI"])
 
+# Phase 7 - Sarvam Prism (Validator + Router + Health Score)
+from routes import prism
+app.include_router(prism.router, prefix="/api", tags=["Prism"])
+
 
 @app.get("/")
 def root():
