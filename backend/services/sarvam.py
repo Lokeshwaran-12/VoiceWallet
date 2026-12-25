@@ -8,11 +8,12 @@ BASE_URL = "https://api.sarvam.ai"
 HEADERS = {"api-subscription-key": SARVAM_API_KEY}
 
 LANGUAGE_SPEAKERS = {
-    "hi-IN": "meera",
-    "ta-IN": "pavithra",
-    "te-IN": "arvind",
-    "ml-IN": "maya",
-    "kn-IN": "amol",
+    "hi-IN": "ritu_hi_conversation",
+    "ta-IN": "meenakshi_ta_narration",
+    "te-IN": "kavitha_te_conversation",
+    "ml-IN": "anagha_ml_companion",
+    "kn-IN": "chaitra_kn_conversation",
+    "en-IN": "simran_en_conversation",
 }
 
 MIME_TYPES = {
@@ -61,7 +62,7 @@ async def text_to_speech(text: str, language: str = "hi-IN") -> bytes:
                 "pitch": 0,
                 "pace": 1.0,
                 "loudness": 1.5,
-                "model": "bulbul:v1",
+                "model": "bulbul:v4-flash",
                 "enable_preprocessing": True,
             },
         )

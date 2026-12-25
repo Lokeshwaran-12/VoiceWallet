@@ -38,6 +38,10 @@ app.include_router(parties.router, prefix="/api", tags=["Parties"])
 from routes import reports
 app.include_router(reports.router, prefix="/api", tags=["Reports"])
 
+# Phase 5 - Voice Agent (Token Factory + Bulbul + Mayura + Dictate)
+from routes import agent
+app.include_router(agent.router, prefix="/api", tags=["Agent"])
+
 
 @app.get("/")
 def root():
