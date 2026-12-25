@@ -102,17 +102,7 @@ function Dashboard() {
         <Reveal delay={0.08}>
           <section aria-label="Money movement today" className={cn(card, "flex h-full flex-col p-7 sm:p-9")}>
             <HealthScoreCard />
-            <div className="mt-5 flex items-baseline justify-between gap-4">
-              <p className="eyebrow">Net today</p>
-              {monthTxns.length > 0 && (
-                <p className="text-sm text-muted-foreground">
-                  This month{" "}
-                  <span className={cn("font-semibold", monthNet >= 0 ? "text-income" : "text-expense")}>
-                    {monthNet >= 0 ? "+" : "−"}{inr(Math.abs(monthNet))}
-                  </span>
-                </p>
-              )}
-            </div>
+            <p className="eyebrow mt-5">Net today</p>
             <p className={cn("display mt-3 text-6xl sm:text-7xl", net < 0 ? "text-expense" : "text-foreground")}>
               {net < 0 ? "−" : ""}
               <CountUp value={Math.abs(net)} format={inr} />
@@ -133,6 +123,13 @@ function Dashboard() {
                 <p className="text-sm font-medium text-expense">Money out</p>
                 <p className="mt-1 text-2xl font-semibold text-expense">
                   <CountUp value={paid} format={inr} />
+                </p>
+              </div>
+              <div className="col-span-2 rounded-2xl border border-border bg-background p-4">
+                <p className="text-sm font-medium text-muted-foreground">This month net</p>
+                <p className={cn("mt-1 text-2xl font-semibold", monthNet >= 0 ? "text-income" : "text-expense")}>
+                  {monthNet >= 0 ? "+" : "−"}
+                  <CountUp value={Math.abs(monthNet)} format={inr} />
                 </p>
               </div>
             </div>
