@@ -42,6 +42,10 @@ app.include_router(reports.router, prefix="/api", tags=["Reports"])
 from routes import agent
 app.include_router(agent.router, prefix="/api", tags=["Agent"])
 
+# Phase 6 - Document AI (Receipt Scanner)
+from routes import document_ai
+app.include_router(document_ai.router, prefix="/api", tags=["Document AI"])
+
 
 @app.get("/")
 def root():
