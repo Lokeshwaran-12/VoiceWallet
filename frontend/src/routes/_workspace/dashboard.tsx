@@ -11,7 +11,7 @@ import { Reveal } from "@/components/site/Reveal";
 import { Waveform } from "@/components/site/Waveform";
 import { inr } from "@/lib/format";
 import { getLanguage } from "@/lib/languages";
-import { todayTransactions, totals } from "@/lib/ledger";
+import { todayTransactions, totals, filterTransactions } from "@/lib/ledger";
 import { buildSample } from "@/lib/sample";
 import { replaceLedger, useHydrated, useLedger } from "@/lib/store";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
@@ -44,6 +44,8 @@ function Dashboard() {
   const today = todayTransactions(transactions);
   const { received, paid, net } = totals(today);
   const otherDatesCount = transactions.length - today.length;
+  const monthTxns = filterTransactions(transactions, { type: "all", period: "this_month", search: "" });
+  const { net: monthNet } = totals(monthTxns);
   const lang = getLanguage(language);
   const dateLabel = hydrated
     ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
@@ -100,7 +102,17 @@ function Dashboard() {
         <Reveal delay={0.08}>
           <section aria-label="Money movement today" className={cn(card, "flex h-full flex-col p-7 sm:p-9")}>
             <HealthScoreCard />
-            <p className="eyebrow mt-5">Net today</p>
+            <div className="mt-5 flex items-baseline justify-between gap-4">
+              <p className="eyebrow">Net today</p>
+              {monthTxns.length > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  This month{" "}
+                  <span className={cn("font-semibold", monthNet >= 0 ? "text-income" : "text-expense")}>
+                    {monthNet >= 0 ? "+" : "−"}{inr(Math.abs(monthNet))}
+                  </span>
+                </p>
+              )}
+            </div>
             <p className={cn("display mt-3 text-6xl sm:text-7xl", net < 0 ? "text-expense" : "text-foreground")}>
               {net < 0 ? "−" : ""}
               <CountUp value={Math.abs(net)} format={inr} />
