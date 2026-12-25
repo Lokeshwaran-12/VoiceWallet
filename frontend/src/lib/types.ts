@@ -44,6 +44,12 @@ export const CATEGORIES = [
   "Rent",
   "Utilities",
   "Wages",
+  "Shopping",
+  "Bills",
+  "Entertainment",
+  "Salary",
+  "Vehicle",
+  "Family",
   "Other",
 ] as const;
 

@@ -1,25 +1,49 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLedger } from "@/lib/store";
 import { fetchHealthScore, getHealthColor, getHealthBg, getConcernText, type HealthScore } from "@/lib/prism";
 import { ShieldCheck } from "lucide-react";
 
+// Cache: store last result + the transaction count it was computed for
+let cachedScore: HealthScore | null = null;
+let cachedCount = -1;
+
 export function HealthScoreCard() {
   const { transactions } = useLedger();
-  const [health, setHealth] = useState<HealthScore | null>(null);
+  const [health, setHealth] = useState<HealthScore | null>(cachedScore);
   const [loading, setLoading] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (transactions.length === 0) return;
-    setLoading(true);
-    fetchHealthScore(transactions)
-      .then(setHealth)
-      .finally(() => setLoading(false));
+
+    // Use cache if transaction count hasn't changed
+    if (transactions.length === cachedCount && cachedScore) {
+      setHealth(cachedScore);
+      return;
+    }
+
+    // Debounce — wait 2s after last change before calling Prism
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      setLoading(true);
+      const result = await fetchHealthScore(transactions);
+      if (result) {
+        cachedScore = result;
+        cachedCount = transactions.length;
+        setHealth(result);
+      }
+      setLoading(false);
+    }, 2000);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
   }, [transactions.length]);
 
   if (transactions.length === 0) return null;
 
-  if (loading) {
+  if (loading && !health) {
     return (
       <div
         style={{
@@ -32,18 +56,10 @@ export function HealthScoreCard() {
           gap: 10,
         }}
       >
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: "50%",
-            backgroundColor: "#F3F4F6",
-            animation: "pulse 1.5s infinite",
-          }}
-        />
+        <div style={{ width: 40, height: 40, borderRadius: "50%", backgroundColor: "#E5E7EB" }} />
         <div>
-          <div style={{ width: 80, height: 10, backgroundColor: "#F3F4F6", borderRadius: 4, marginBottom: 6 }} />
-          <div style={{ width: 120, height: 8, backgroundColor: "#F3F4F6", borderRadius: 4 }} />
+          <div style={{ width: 80, height: 10, backgroundColor: "#E5E7EB", borderRadius: 4, marginBottom: 6 }} />
+          <div style={{ width: 120, height: 8, backgroundColor: "#E5E7EB", borderRadius: 4 }} />
         </div>
       </div>
     );
@@ -66,7 +82,6 @@ export function HealthScoreCard() {
         gap: 12,
       }}
     >
-      {/* Score Circle */}
       <div
         style={{
           width: 52,
@@ -87,7 +102,6 @@ export function HealthScoreCard() {
         <span style={{ fontSize: 8, color, fontWeight: 600, letterSpacing: 0.3 }}>/ 10</span>
       </div>
 
-      {/* Info */}
       <div style={{ flex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <ShieldCheck size={13} color={color} />
@@ -105,16 +119,8 @@ export function HealthScoreCard() {
         )}
       </div>
 
-      {/* Risk indicator */}
       {health.overspending_risk > 0.5 && (
-        <div
-          style={{
-            backgroundColor: "#FEE2E2",
-            borderRadius: 8,
-            padding: "4px 8px",
-            flexShrink: 0,
-          }}
-        >
+        <div style={{ backgroundColor: "#FEE2E2", borderRadius: 8, padding: "4px 8px", flexShrink: 0 }}>
           <p style={{ fontSize: 10, fontWeight: 700, color: "#DC2626" }}>At Risk</p>
         </div>
       )}

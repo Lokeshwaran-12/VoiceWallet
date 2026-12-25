@@ -18,18 +18,24 @@ Rules:
 - "X liya" or "X kharida" → expense
 - Default payment_method is Cash
 - Return array even if only one transaction
+- category must be one of: Sales, Stock, Food, Transport, Rent, Utilities, Wages, Shopping, Bills, Entertainment, Salary, Vehicle, Family, Other
 - For date_hint: extract any date reference from text. Use these exact values:
   * "today" if today / aaj / innaiku / inru
   * "yesterday" if yesterday / kal / nettru / nethe
   * "day_before_yesterday" if two days ago / parson / munnadi
   * "N_days_ago" (e.g. "3_days_ago") if N days ago
-  * "this_month_DD" (e.g. "this_month_15") if they say 15th this month / Dec 15 / month 15
+  * "this_month_DD" (e.g. "this_month_15") if they say 15th this month / this month 15
+  * "YYYY_MM_DD" (e.g. "2026_11_15") if they say a specific month: Nov 15, November 15, 15th November
   * "last_week" if last week
   * null if no date mentioned (default to today)
+
+Month name mapping: Jan=01, Feb=02, Mar=03, Apr=04, May=05, Jun=06, Jul=07, Aug=08, Sep=09, Oct=10, Nov=11, Dec=12
 
 Examples:
 - "yesterday I paid 500 for food" → date_hint: "yesterday"
 - "this month 15th I bought movie ticket 550" → date_hint: "this_month_15"
+- "November 15 petrol 100" → date_hint: "2026_11_15"
+- "15th November movie ticket" → date_hint: "2026_11_15"
 - "3 days ago petrol 100" → date_hint: "3_days_ago"
 - "nettru auto 80 diya" → date_hint: "yesterday"
 - "innaiku sabzi 150 liya" → date_hint: "today"
@@ -72,6 +78,15 @@ def resolve_date_hint(date_hint: str | None) -> str:
         try:
             d = today.replace(day=day)
             return datetime(d.year, d.month, d.day, 12, 0, 0).isoformat()
+        except ValueError:
+            pass
+
+    # YYYY_MM_DD — specific date with month (e.g. "2026_11_15" = Nov 15 2026)
+    specific = re.match(r"(\d{4})_(\d{1,2})_(\d{1,2})", date_hint)
+    if specific:
+        try:
+            year, month, day = int(specific.group(1)), int(specific.group(2)), int(specific.group(3))
+            return datetime(year, month, day, 12, 0, 0).isoformat()
         except ValueError:
             pass
 

@@ -16,9 +16,9 @@ async def scan_receipt(file: UploadFile = File(...)):
     Receipt scanner pipeline:
     Image → Document AI (parse) → Gemini (extract items) → structured transactions
     """
-    allowed = (".jpg", ".jpeg", ".png", ".pdf", ".webp", ".heic")
+    allowed = (".jpg", ".jpeg", ".png", ".pdf", ".webp")
     if not any(file.filename.lower().endswith(ext) for ext in allowed):
-        raise HTTPException(status_code=400, detail="Unsupported file format. Use JPG, PNG or PDF.")
+        raise HTTPException(status_code=400, detail="Unsupported file format. Use JPG, PNG, WebP or PDF.")
 
     try:
         image_bytes = await file.read()

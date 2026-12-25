@@ -41,12 +41,19 @@ export function AgentPanel({ open, onClose }: Props) {
     speaking: "Speaking…",
   };
 
-  const exampleQuestions = [
-    "Yesterday's total income and expenses?",
-    "This month food spending?",
-    "Last week travel expenses?",
-    "Who owes me money?",
-  ];
+  const exampleQuestions: Record<string, string[]> = {
+    en: ["Yesterday's total income and expenses?", "This month food spending?", "Last week travel expenses?", "Who owes me money?"],
+    hi: ["कल की कुल आय और खर्च?", "इस महीने खाने पर कितना खर्च हुआ?", "पिछले हफ्ते यात्रा का खर्च?", "मुझे किससे पैसे लेने हैं?"],
+    ta: ["நேற்று மொத்த வரவு செலவு என்ன?", "இந்த மாதம் உணவுக்கு எவ்வளவு?", "கடந்த வாரம் பயண செலவு?", "யாரிடம் பணம் வாங்க வேண்டும்?"],
+    te: ["నిన్న మొత్తం ఆదాయం మరియు ఖర్చు?", "ఈ నెల భోజనానికి ఎంత?", "గత వారం ప్రయాణ ఖర్చు?", "నాకు ఎవరు డబ్బు ఇవ్వాలి?"],
+    ml: ["ഇന്നലെ മൊത്തം വരവ് ചെലവ്?", "ഈ മാസം ഭക്ഷണത്തിന് എത്ര?", "കഴിഞ്ഞ ആഴ്ച യാത്രാ ചെലവ്?", "ആരെങ്കിലും എനിക്ക് കടം ഉണ്ടോ?"],
+    kn: ["ನಿನ್ನೆ ಒಟ್ಟು ಆದಾಯ ಮತ್ತು ಖರ್ಚು?", "ಈ ತಿಂಗಳು ಊಟಕ್ಕೆ ಎಷ್ಟು?", "ಕಳೆದ ವಾರ ಪ್ರಯಾಣ ಖರ್ಚು?", "ನನಗೆ ಯಾರು ಹಣ ಕೊಡಬೇಕು?"],
+    mr: ["काल एकूण उत्पन्न आणि खर्च?", "या महिन्यात जेवणावर किती खर्च?", "मागच्या आठवड्यात प्रवास खर्च?", "मला कोण पैसे द्यायचे आहे?"],
+    bn: ["গতকাল মোট আয় এবং খরচ?", "এই মাসে খাবারে কত খরচ?", "গত সপ্তাহে যাতায়াত খরচ?", "আমাকে কে টাকা দেবে?"],
+    gu: ["ગઈ કાલ કુલ આવક અને ખર્ચ?", "આ મહિને ખોરાક પર કેટલો ખર્ચ?", "ગત અઠવાડિયે મુસાફરી ખર்ச?", "મને કોણ પૈસા આપવાના છે?"],
+    pa: ["ਕੱਲ੍ਹ ਕੁੱਲ ਆਮਦਨ ਅਤੇ ਖਰਚ?", "ਇਸ ਮਹੀਨੇ ਖਾਣੇ ਤੇ ਕਿੰਨਾ ਖਰਚ?", "ਪਿਛਲੇ ਹਫ਼ਤੇ ਸਫ਼ਰ ਖਰਚ?", "ਮੈਨੂੰ ਕੌਣ ਪੈਸੇ ਦੇਣੇ ਹਨ?"],
+  };
+  const questions = exampleQuestions[language] ?? exampleQuestions["en"] ?? [];
 
   const startRecording = async () => {
     setMessage("");
@@ -168,7 +175,7 @@ export function AgentPanel({ open, onClose }: Props) {
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Try asking
                   </p>
-                  {exampleQuestions.map((q) => (
+                  {questions.map((q) => (
                     <div
                       key={q}
                       className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
