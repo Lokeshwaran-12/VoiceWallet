@@ -3,11 +3,12 @@ import { ArrowUp, Mic, Sparkles, Square, Volume2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Input } from "@/components/ui/input";
-import { answer, detectIntent, exampleQuestions } from "@/lib/assistant";
+import { exampleQuestions } from "@/lib/assistant";
 import { getLanguage } from "@/lib/languages";
-import { getRecognition, speak, type Recognition } from "@/lib/speech";
 import { useLedger } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 interface Exchange {
   id: number;
@@ -21,75 +22,108 @@ export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const lang = getLanguage(language);
   const [history, setHistory] = useState<Exchange[]>([]);
   const [listening, setListening] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [live, setLive] = useState("");
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
-  const recognition = useRef<Recognition | null>(null);
-  const spoken = useRef("");
+  const mediaRecorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  // Show only last 2 Q&As
   const latest = history[history.length - 1];
-  const earlier = history.slice(0, -1).reverse();
+  const earlier = history.slice(-2, -1).reverse();
 
   useEffect(() => {
     if (open) return;
-    recognition.current?.abort();
-    recognition.current = null;
+    mediaRecorder.current?.stop();
+    mediaRecorder.current = null;
     setListening(false);
     setLive("");
     setNote("");
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    setProcessing(false);
   }, [open]);
 
-  const ask = (question: string) => {
-    const text = question.trim();
-    if (!text) return;
-    const reply = answer(detectIntent(text), transactions);
-    setHistory((list) => [...list, { id: list.length + 1, question: text, reply }]);
-    speak(reply);
+  const playAudio = (base64: string) => {
+    try {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "audio/mpeg" });
+      new Audio(URL.createObjectURL(blob)).play().catch(() => {});
+    } catch {}
   };
 
-  const stop = () => recognition.current?.stop();
-
-  const start = () => {
-    const Ctor = getRecognition();
-    if (!Ctor) {
-      setNote("Voice isn't available in this browser. Type your question instead.");
-      return;
-    }
+  const askBackend = async (question: string, detectedLang: string) => {
+    const text = question.trim();
+    if (!text) return;
+    setProcessing(true);
     setNote("");
-    spoken.current = "";
-    const rec = new Ctor();
-    rec.lang = lang.speech;
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.onresult = (e) => {
-      let text = "";
-      for (let i = 0; i < e.results.length; i++) text += e.results[i]?.[0].transcript ?? "";
-      spoken.current = text;
-      setLive(text);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed")
-        setNote("Microphone access is blocked. Allow it in your browser, or type your question.");
-      else if (e.error === "no-speech") setNote("No speech detected. Try again.");
-    };
-    rec.onend = () => {
-      setListening(false);
-      setLive("");
-      ask(spoken.current);
-      spoken.current = "";
-    };
-    recognition.current = rec;
     try {
-      rec.start();
+      const res = await fetch(`${API_URL}/api/agent/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: text,
+          transactions,
+          language_code: detectedLang,
+          conversation_history: history.slice(-4).map(h => ({ question: h.question, answer: h.reply })),
+        }),
+      });
+      if (!res.ok) throw new Error("Agent error");
+      const data = await res.json();
+      const reply = data.answer ?? "Sorry, I couldn't answer that.";
+      setHistory((list) => [...list, { id: list.length + 1, question: text, reply }]);
+      if (data.audio) playAudio(data.audio);
+    } catch {
+      setNote("Couldn't reach wallet.ai. Check your connection.");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const stop = () => {
+    mediaRecorder.current?.stop();
+    mediaRecorder.current?.stream.getTracks().forEach((t) => t.stop());
+  };
+
+  const start = async () => {
+    setNote("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      chunks.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
+      recorder.onstop = async () => {
+        setListening(false);
+        setLive("");
+        setProcessing(true);
+        try {
+          const blob = new Blob(chunks.current, { type: "audio/webm" });
+          const form = new FormData();
+          form.append("file", blob, "question.webm");
+          form.append("transactions", JSON.stringify(transactions));
+          form.append("language_code", lang.speech);
+          form.append("conversation_history", JSON.stringify(history.slice(-4).map(h => ({ question: h.question, answer: h.reply }))));
+          const res = await fetch(`${API_URL}/api/agent/ask-voice`, { method: "POST", body: form });
+          if (!res.ok) throw new Error("Agent error");
+          const data = await res.json();
+          const reply = data.answer ?? "Sorry, I couldn't answer that.";
+          setHistory((list) => [...list, { id: list.length + 1, question: data.question ?? "…", reply }]);
+          if (data.audio) playAudio(data.audio);
+        } catch {
+          setNote("Couldn't reach wallet.ai. Check your connection.");
+        } finally {
+          setProcessing(false);
+        }
+      };
+      recorder.start();
+      mediaRecorder.current = recorder;
       setListening(true);
     } catch {
-      setNote("The microphone could not start. Type your question instead.");
+      setNote("Microphone access is blocked. Allow it in your browser, or type your question.");
     }
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    ask(typed);
+    askBackend(typed, lang.speech);
     setTyped("");
   };
 
@@ -158,7 +192,7 @@ export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: 
                   )}
                 </button>
                 <p className="mt-5 text-lg font-medium" aria-live="polite">
-                  {listening ? "Listening… tap to stop" : "Click to Speak"}
+                  {processing ? "Thinking…" : listening ? "Recording… tap to stop" : "Click to Speak"}
                 </p>
                 {note && (
                   <p role="alert" className="mt-3 max-w-xs text-center text-sm text-expense">

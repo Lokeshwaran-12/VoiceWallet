@@ -92,9 +92,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<"speak" | "confirm">("speak");
   const [transcript, setTranscript] = useState("");
-  const [interim, setInterim] = useState("");
   const [listening, setListening] = useState(false);
-  const [supported, setSupported] = useState(true);
   const [message, setMessage] = useState("");
   const [entries, setEntries] = useState<DraftEntry[]>([]);
   const [seconds, setSeconds] = useState(0);
@@ -124,7 +122,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
     setEntries([]);
     setSeconds(0);
     setStage(null);
-    setSupported(Boolean(getRecognition()));
     setIsOpen(true);
   }, []);
 
@@ -186,7 +183,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       if (found.length === 0) { setMessage('We couldn\'t find an amount.'); setStage(null); return; }
       setEntries(found); setStep("confirm"); setStage(null);
     }).catch(() => { setMessage("Something went wrong. Try again."); setStage(null); });
-    setStage("transcribing");
     timers.current = [
       window.setTimeout(() => setStage("extracting"), 750),
       window.setTimeout(() => {
@@ -275,7 +271,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <p className="max-w-sm text-center text-sm text-navy-foreground/65">“{`${transcript} ${interim}`.trim()}”</p>
+                  <p className="max-w-sm text-center text-sm text-navy-foreground/65">&ldquo;{transcript.trim()}&rdquo;</p>
                 </div>
               </motion.div>
             ) : step === "speak" ? (
@@ -310,15 +306,13 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
 
                   <div className="mt-2 grid items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-6">
                     <div>
-                      <VoiceOrb listening={listening} disabled={!supported} onToggle={listening ? stop : start} />
+                      <VoiceOrb listening={listening} disabled={false} onToggle={listening ? stop : start} />
                       <p className="text-center text-sm text-muted-foreground" aria-live="polite">
-                        {!supported
-                          ? "Voice isn't available here. Type below."
-                          : listening
-                            ? "Listening… tap to stop"
-                            : heard
-                              ? "Tap to keep talking"
-                              : "Tap to speak"}
+                        {listening
+                          ? "Recording… tap to stop"
+                          : heard
+                            ? "Tap to record again"
+                            : "Tap to speak"}
                       </p>
                     </div>
                     <div className="flex min-h-32 items-center rounded-2xl border border-border bg-card p-5 shadow-soft sm:min-h-52">
@@ -385,7 +379,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     className={btnPrimary}
-                    disabled={!`${transcript}${interim}`.trim()}
+                    disabled={!transcript.trim()}
                     onClick={extract}
                   >
                     Review entries

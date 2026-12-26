@@ -43,7 +43,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh pb-28 lg:pb-16">
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-[4.5rem] max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+        <div className="mx-auto flex h-[4.5rem] max-w-screen-xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link to="/" aria-label="VoiceWallet home">
             <Logo />
           </Link>
@@ -102,7 +102,7 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pt-8 sm:px-8 sm:pt-12">{children}</main>
+      <main className="mx-auto max-w-screen-xl px-5 pt-8 sm:px-8 sm:pt-12">{children}</main>
 
       <nav
         aria-label="Main"

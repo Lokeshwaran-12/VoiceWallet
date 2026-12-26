@@ -1,16 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Mic, Search } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { CalendarDays, Mic, Search, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
 import { z } from "zod";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
 import { EmptyState, TransactionRow } from "@/components/app/TransactionRow";
 import { Input } from "@/components/ui/input";
 import { inr, signedInr } from "@/lib/format";
-import { filterTransactions, formatDateLabel, groupByDate, totals, type Period, type TxnFilter } from "@/lib/ledger";
+import { byNewest, formatDateLabel, groupByDate, totals, type Period, type TxnFilter } from "@/lib/ledger";
 import { useLedger } from "@/lib/store";
 import { btnPrimary, card, chipOff, chipOn } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import type { Transaction } from "@/lib/types";
 
 export const Route = createFileRoute("/_workspace/history")({
   validateSearch: z.object({
@@ -43,12 +45,39 @@ function HistoryPage() {
   const navigate = Route.useNavigate();
   const { transactions } = useLedger();
   const { open } = useRecorder();
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [showDateFilter, setShowDateFilter] = useState(false);
 
   const type: TxnFilter = TABS.find((t) => t.key === search.type)?.key ?? "all";
   const period: Period = search.period === "all_time" ? "all_time" : "this_month";
   const q = search.q ?? "";
 
-  const list = filterTransactions(transactions, { type, period, search: q });
+  // Filter by date range if set
+  const baseList = (() => {
+    let txns: Transaction[] = byNewest(transactions);
+    if (type === "income") txns = txns.filter((t) => t.type === "income");
+    else if (type === "expense") txns = txns.filter((t) => t.type === "expense");
+    else if (type === "unpaid") txns = txns.filter((t) => t.status === "unpaid");
+    if (period === "this_month") {
+      const now = new Date();
+      txns = txns.filter((t) => {
+        const d = new Date(t.timestamp);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      });
+    }
+    if (q) {
+      const lower = q.toLowerCase();
+      txns = txns.filter((t) =>
+        [t.item, t.category, t.party ?? "", t.payment_method, t.original_text].some((f) => f.toLowerCase().includes(lower))
+      );
+    }
+    if (dateFrom) txns = txns.filter((t) => t.timestamp.split("T")[0]! >= dateFrom);
+    if (dateTo) txns = txns.filter((t) => t.timestamp.split("T")[0]! <= dateTo);
+    return txns;
+  })();
+
+  const list = baseList;
   const groups = groupByDate(list);
   const { received, paid } = totals(list);
 
@@ -96,6 +125,53 @@ function HistoryPage() {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Date range calculator */}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => setShowDateFilter(!showDateFilter)}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors",
+            (dateFrom || dateTo) ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-foreground"
+          )}
+        >
+          <CalendarDays className="h-4 w-4" />
+          {dateFrom || dateTo ? `${dateFrom || "Start"} → ${dateTo || "End"}` : "Filter by date"}
+          {(dateFrom || dateTo) && (
+            <X className="h-3.5 w-3.5" onClick={(e) => { e.stopPropagation(); setDateFrom(""); setDateTo(""); }} />
+          )}
+        </button>
+
+        {showDateFilter && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4"
+          >
+            <label className="text-sm font-medium text-muted-foreground">
+              From
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+                className="ml-2 rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground" />
+            </label>
+            <label className="text-sm font-medium text-muted-foreground">
+              To
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+                className="ml-2 rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground" />
+            </label>
+            {list.length > 0 && (dateFrom || dateTo) && (
+              <div className="ml-auto rounded-xl bg-muted px-4 py-2 text-sm">
+                <span className="font-semibold">{list.length} entries</span>
+                {" · "}
+                <span className="text-income">+{inr(totals(list).received)}</span>
+                {" · "}
+                <span className="text-expense">−{inr(totals(list).paid)}</span>
+              </div>
+            )}
+          </motion.div>
+        )}
       </div>
 
       <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Entry type">
