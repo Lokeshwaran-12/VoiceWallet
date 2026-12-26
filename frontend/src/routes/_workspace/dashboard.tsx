@@ -102,10 +102,10 @@ function Dashboard() {
                 <p className="text-sm text-navy-foreground/70">
                   {scanning ? "Read by Sarvam Document AI" : `Listening in ${lang.label}`}
                 </p>
-                <h2 className="display mt-3 max-w-md text-4xl sm:text-5xl">
+                <h2 className="display mt-3 max-w-xl text-4xl sm:text-5xl">
                   {scanning
                     ? "Snap a bill. We'll pick out every item."
-                    : "Say what you spent or earned. We'll track every rupee."}
+                    : "Say what you spent or earned.\nWe'll track every rupee."}
                 </h2>
               </motion.div>
             </AnimatePresence>

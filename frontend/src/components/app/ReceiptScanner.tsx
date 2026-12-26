@@ -25,14 +25,20 @@ export function ReceiptScanner({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => URL.revokeObjectURL(preview);
   }, [preview]);
 
+  const ALLOWED_TYPES = ["image/", "application/pdf", "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain"];
+
   const handle = async (file: File | undefined) => {
     if (!file || busy) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please choose a photo of the receipt.");
+    const isAllowed = ALLOWED_TYPES.some((t) => file.type.startsWith(t)) || file.type === "";
+    if (!isAllowed) {
+      toast.error("Please choose an image, PDF, Word or Excel file.");
       return;
     }
     if (file.size > MAX_BYTES) {
-      toast.error("That photo is over 10 MB. Try a smaller one.");
+      toast.error("File is over 10 MB. Try a smaller one.");
       return;
     }
     setPreview(URL.createObjectURL(file));
@@ -120,7 +126,7 @@ export function ReceiptScanner({ open, onOpenChange }: { open: boolean; onOpenCh
         <input
           ref={camera}
           type="file"
-          accept="image/*"
+          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
           capture="environment"
           className="hidden"
           aria-label="Take a photo of the receipt"
@@ -132,7 +138,7 @@ export function ReceiptScanner({ open, onOpenChange }: { open: boolean; onOpenCh
         <input
           ref={upload}
           type="file"
-          accept="image/*"
+          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
           className="hidden"
           aria-label="Upload a receipt image"
           onChange={(e) => {

@@ -117,7 +117,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const open = useCallback((prefill?: string) => {
     setStep("speak");
     setTranscript(prefill ?? "");
-    setInterim("");
     setMessage("");
     setEntries([]);
     setSeconds(0);
@@ -127,7 +126,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
 
   const review = useCallback((found: DraftEntry[]) => {
     setTranscript("");
-    setInterim("");
     setMessage("");
     setSeconds(0);
     setStage(null);
