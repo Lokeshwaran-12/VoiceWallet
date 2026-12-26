@@ -113,6 +113,17 @@ export function saveEntries(entries: DraftEntry[], language: string): number {
       now,
     ),
   });
+  // Sync to backend (optional — doesn't block UI)
+  const apiUrl = typeof import.meta !== "undefined"
+    ? (import.meta.env?.VITE_API_URL ?? "http://localhost:8000")
+    : "http://localhost:8000";
+  txns.forEach((txn) => {
+    fetch(`${apiUrl}/api/transactions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(txn),
+    }).catch(() => { /* backend sync is optional */ });
+  });
   return txns.length;
 }
 

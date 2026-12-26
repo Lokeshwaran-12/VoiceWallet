@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Camera, Mic, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
@@ -45,18 +45,49 @@ const PROMPTS = [
   "Sold goods to Raju for 3,500, bought stock for 1,200",
 ];
 
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+
 function Dashboard() {
   const { transactions, language } = useLedger();
   const hydrated = useHydrated();
   const { open } = useRecorder();
   const { scan, ask } = useTools();
   const [mode, setMode] = useState<"record" | "scan">("record");
+  const [prismHealth, setPrismHealth] = useState<{ score: number; label: string; note: string; tone: HealthTone } | null>(null);
   const scanning = mode === "scan";
   const today = todayTransactions(transactions);
   const { received, paid, net } = totals(today);
   const lang = getLanguage(language);
   const month = hydrated ? monthTotals(transactions).net : 0;
-  const health = hydrated ? healthScore(transactions) : null;
+  // Use local health as fallback while Prism loads
+  const localHealth = hydrated ? healthScore(transactions) : null;
+  const health = prismHealth ?? localHealth;
+
+  // Fetch health score from Sarvam Prism backend
+  useEffect(() => {
+    if (!hydrated || transactions.length === 0) return;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/health-score`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transactions }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const score = data.score ?? 5;
+        const label = data.label ?? "Average";
+        const note = data.primary_concern === "healthy"
+          ? `Saving ${data.savings_rate?.toFixed(0) ?? 0}% of income`
+          : data.primary_concern === "overspending" ? "Spending exceeds income"
+          : data.primary_concern === "no_savings" ? "No savings this month"
+          : "Check your spending";
+        const tone: HealthTone = score >= 8 ? "excellent" : score >= 6 ? "good" : score >= 4 ? "average" : "low";
+        setPrismHealth({ score, label, note, tone });
+      } catch { /* use local health */ }
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [transactions.length, hydrated]);
   const tone = health ? HEALTH_TONE[health.tone] : null;
   const dateLabel = hydrated
     ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
