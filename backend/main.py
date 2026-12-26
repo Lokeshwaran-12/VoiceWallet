@@ -50,6 +50,10 @@ app.include_router(document_ai.router, prefix="/api", tags=["Document AI"])
 from routes import prism
 app.include_router(prism.router, prefix="/api", tags=["Prism"])
 
+# Track — Due payments, EMI, Savings Goals
+from routes import track
+app.include_router(track.router, prefix="/api", tags=["Track"])
+
 # Phase 8 - Debt Collection Agent: Voice Clone (Content Studio)
 from routes import voice_clone
 app.include_router(voice_clone.router, prefix="/api", tags=["Voice Clone"])
@@ -74,6 +78,9 @@ app.include_router(alerts.router, prefix="/api", tags=["Alerts"])
 @app.get("/")
 def root():
     return {"status": "VoiceWallet API running", "version": "1.0.0"}
+
+
+# Note: MCP server runs separately on port 8003 (see mcp_server.py)
 
 
 @app.get("/tunnel-url")

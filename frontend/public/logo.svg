@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Wallet body -->
+  <rect x="10" y="35" width="80" height="52" rx="12" ry="12"/>
+  <!-- Wallet flap -->
+  <path d="M14 35 Q12 18 30 15 L72 15 Q88 15 88 30 L88 35"/>
+  <!-- Card slot / wave -->
+  <path d="M15 62 Q32 52 50 62 Q68 72 85 62"/>
+</svg>
