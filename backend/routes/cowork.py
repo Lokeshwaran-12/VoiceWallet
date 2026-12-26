@@ -150,6 +150,39 @@ async def log_call_result(req: CallResultRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ─── GET version of log-result (Cowork sandbox blocks POST) ──────────────────
+
+@router.get("/cowork/log-result")
+async def log_call_result_get(
+    party_name: str,
+    call_status: str,
+    debtor_response: str = "",
+    promise_date: str = None,
+    transaction_ids: str = "",
+):
+    """
+    GET version of log-result for Cowork sandbox compatibility.
+    Usage: GET /api/cowork/log-result?party_name=Raju&call_status=paid&transaction_ids=t1,t2
+    """
+    valid_statuses = {"paid", "promise_date", "no_answer", "dispute", "failed"}
+    if call_status not in valid_statuses:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Use: {valid_statuses}")
+    if call_status == "promise_date" and not promise_date:
+        raise HTTPException(status_code=400, detail="promise_date required when status is promise_date")
+    try:
+        ids = [i.strip() for i in transaction_ids.split(",") if i.strip()] if transaction_ids else []
+        result = process_call_result(
+            party_name=party_name,
+            call_status=call_status,
+            debtor_response=debtor_response,
+            promise_date=promise_date,
+            transaction_ids=ids,
+        )
+        return {"success": True, **result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ─── Cowork Webhook (generic events) ─────────────────────────────────────────
 
 @router.post("/cowork/webhook")
