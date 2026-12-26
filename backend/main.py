@@ -58,6 +58,10 @@ app.include_router(voice_clone.router, prefix="/api", tags=["Voice Clone"])
 from routes import reminder
 app.include_router(reminder.router, prefix="/api", tags=["Reminders"])
 
+# Phase 8 - Debt Collection Agent: Cowork Integration
+from routes import cowork
+app.include_router(cowork.router, prefix="/api", tags=["Cowork"])
+
 
 @app.get("/")
 def root():
