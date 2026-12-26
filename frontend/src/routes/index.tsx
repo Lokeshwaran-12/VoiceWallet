@@ -14,16 +14,16 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "VoiceWallet — speak it, it's in the books" },
+      { title: "VoiceWallet — save more in 2027, just speak" },
       {
         name: "description",
         content:
-          "The voice ledger for small businesses. Say your sales and expenses in any Indian language and VoiceWallet sorts them into entries, parties and reports.",
+          "Speak your expenses or sales in any Indian language and VoiceWallet tracks every rupee, so you save more in 2027.",
       },
-      { property: "og:title", content: "VoiceWallet — speak it, it's in the books" },
+      { property: "og:title", content: "VoiceWallet — save more in 2027, just speak" },
       {
         property: "og:description",
-        content: "Say your sales and expenses in any Indian language. VoiceWallet writes them down.",
+        content: "Speak what you spent or earned in any Indian language. VoiceWallet tracks every rupee.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -35,23 +35,23 @@ export const Route = createFileRoute("/")({
 const PILLARS = [
   {
     title: "Voice-first entry",
-    body: "Say it the way you would tell a friend. One sentence can hold several sales and expenses.",
-    so: "So the books get done while your hands stay busy.",
+    body: "Say it the way you would tell a friend. One sentence can hold your chai, your rent and your salary, or a whole day of sales.",
+    so: "So tracking takes seconds, not a spreadsheet.",
   },
   {
-    title: "Parties that add up",
-    body: "Mention a customer or supplier by name and their balance updates on its own.",
+    title: "People that add up",
+    body: "Mention a friend, landlord, customer or supplier by name and their balance updates on its own.",
     so: "So you always know who owes you, and who you owe.",
   },
   {
     title: "A month you can read",
-    body: "Sales, costs and estimated profit in plain words, with your biggest cost called out.",
-    so: "So you can decide without opening a spreadsheet.",
+    body: "What came in, what went out and what you kept, in plain words, with your biggest spend called out.",
+    so: "So you can see where to save, without the maths.",
   },
   {
     title: "You confirm every entry",
     body: "Nothing is saved until you have seen it. Fix an amount or a name before it lands.",
-    so: "So the ledger is yours, not a guess.",
+    so: "So the record is yours, not a guess.",
   },
 ];
 
@@ -65,10 +65,11 @@ const DEMOS: { code: string; label: string; said: string; rows: DemoRow[] }[] = 
   {
     code: "en",
     label: "English",
-    said: "Sold 12 saris to Meena for 8,400, she paid by UPI. And paid 600 for the auto.",
+    said: "Received salary 45,000. Paid 600 for auto and had chai for 30.",
     rows: [
-      { type: "income", item: "12 saris", amount: "+₹8,400", meta: "Sales · UPI · Meena" },
+      { type: "income", item: "Salary", amount: "+₹45,000", meta: "Salary · Bank" },
       { type: "expense", item: "Auto", amount: "−₹600", meta: "Transport · Cash" },
+      { type: "expense", item: "Chai", amount: "−₹30", meta: "Food · Cash" },
     ],
   },
   {
@@ -76,7 +77,7 @@ const DEMOS: { code: string; label: string; said: string; rows: DemoRow[] }[] = 
     label: "हिन्दी",
     said: "रमेश से 2,000 रुपये मिले, और चाय पर 120 खर्च हुए।",
     rows: [
-      { type: "income", item: "Received from Ramesh", amount: "+₹2,000", meta: "Sales · Cash · Ramesh" },
+      { type: "income", item: "Received from Ramesh", amount: "+₹2,000", meta: "Income · Cash · Ramesh" },
       { type: "expense", item: "Tea", amount: "−₹120", meta: "Food · Cash" },
     ],
   },
@@ -101,9 +102,9 @@ const DEMOS: { code: string; label: string; said: string; rows: DemoRow[] }[] = 
 ];
 
 const STEPS = [
-  { title: "Speak", body: "Tap the mic and say what you sold or spent, in the language you think in." },
-  { title: "Check", body: "See each entry with its amount, category and party. Change anything that is off." },
-  { title: "Know", body: "Today's net, pending balances and the month's profit update the moment you save." },
+  { title: "Speak", body: "Tap the mic and say what you spent or earned, in the language you think in." },
+  { title: "Check", body: "See each entry with its amount, category, date and person. Change anything that is off." },
+  { title: "Know", body: "Today's net, this month's total and your money health score update the moment you save." },
 ];
 
 const STATS = [
@@ -135,7 +136,7 @@ function Landing() {
           >
             <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 text-sm sm:px-8">
               <p className="truncate text-center">
-                Record in {LANGUAGES.length} Indian languages.{" "}
+                New Year goal: save more in 2027. Record in {LANGUAGES.length} Indian languages.{" "}
                 <Link to="/dashboard" className="underline underline-offset-4">
                   Try it now →
                 </Link>
@@ -181,12 +182,12 @@ function Landing() {
         <section ref={heroRef} className="relative flex min-h-[calc(100dvh-4.5rem)] items-center justify-center overflow-hidden">
           <LetterRain className="rain-mask absolute inset-0" />
           <motion.div style={{ y: heroY, opacity: heroFade }} className="relative px-5 py-24 text-center">
-            <h1 className="display mx-auto max-w-5xl text-[clamp(3.4rem,11vw,8.5rem)]">
-              <RisingWords text="Speak it. It's in the books." />
+            <h1 className="display mx-auto max-w-5xl text-[clamp(3.2rem,10.5vw,8.5rem)]">
+              <RisingWords text="Save more in 2027. Just speak." />
             </h1>
             <Reveal delay={0.5} y={16}>
               <p className="mx-auto mt-7 max-w-xl text-lg text-foreground/80 sm:text-xl">
-                The voice ledger for your shop. Say what you sold and spent, in any Indian language.
+                Speak your expenses in Tamil, Hindi, Telugu or any Indian language. VoiceWallet tracks every rupee, so you save more in 2027.
               </p>
             </Reveal>
             <Reveal delay={0.65} y={16}>
@@ -204,7 +205,7 @@ function Landing() {
         </section>
 
         <section id="languages" className="border-y border-border py-10">
-          <p className="eyebrow text-center">Speaks the way your business does</p>
+          <p className="eyebrow text-center">For the commuter, the homemaker, the shop owner, the freelancer</p>
           <div className="marquee-mask group mt-7 overflow-hidden">
             <div className="flex w-max animate-marquee items-center gap-14 pr-14 group-hover:[animation-play-state:paused]">
               {[...LANGUAGES, ...LANGUAGES].map((l, i) => (
@@ -222,7 +223,7 @@ function Landing() {
 
         <section id="product" className="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
           <Reveal>
-            <h2 className="display max-w-3xl text-5xl sm:text-7xl">Everything your ledger runs on</h2>
+            <h2 className="display max-w-3xl text-5xl sm:text-7xl">Track every rupee, at home or at work</h2>
           </Reveal>
           <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
             {PILLARS.map((p, i) => (
@@ -375,9 +376,9 @@ function Landing() {
           <LetterRain className="absolute inset-0 opacity-25" />
           <div className="relative mx-auto max-w-4xl px-5 py-28 text-center sm:py-36">
             <Reveal>
-              <h2 className="display text-6xl sm:text-8xl">Your books, in your voice.</h2>
+              <h2 className="display text-6xl sm:text-8xl">Your money, in your voice.</h2>
               <p className="mx-auto mt-6 max-w-lg text-lg text-navy-foreground/75">
-                Open the app, tap the mic, and say your first sale of the day.
+                Open the app, tap the mic, and say the first thing you spent or earned today.
               </p>
               <Link
                 to="/dashboard"

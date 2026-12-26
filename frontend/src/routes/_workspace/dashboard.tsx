@@ -1,17 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { HealthScoreCard } from "@/components/app/HealthScore";
-import { ArrowRight, Mic } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { ArrowRight, Camera, Mic, Sparkles } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
+import { useTools } from "@/components/app/tools";
 import { EmptyState, TransactionRow } from "@/components/app/TransactionRow";
 import { CountUp } from "@/components/site/CountUp";
 import { Reveal } from "@/components/site/Reveal";
 import { Waveform } from "@/components/site/Waveform";
 import { inr } from "@/lib/format";
 import { getLanguage } from "@/lib/languages";
-import { todayTransactions, totals, filterTransactions } from "@/lib/ledger";
+import { healthScore, monthTotals, todayTransactions, totals, type HealthTone } from "@/lib/ledger";
 import { buildSample } from "@/lib/sample";
 import { replaceLedger, useHydrated, useLedger } from "@/lib/store";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
@@ -31,113 +32,270 @@ export const Route = createFileRoute("/_workspace/dashboard")({
   component: Dashboard,
 });
 
+const HEALTH_TONE: Record<HealthTone, { box: string; text: string }> = {
+  excellent: { box: "bg-income-soft", text: "text-income" },
+  good: { box: "bg-teal-soft", text: "text-teal" },
+  average: { box: "bg-warn-soft", text: "text-warn" },
+  low: { box: "bg-expense-soft", text: "text-expense" },
+};
+
 const PROMPTS = [
-  "Sold 12 saris to Meena for 8,400 by UPI",
-  "Paid 600 for auto and 120 for tea",
-  "Bought fabric from Kumar Traders for 9,800 on credit",
+  "Paid 600 for auto and had chai for 30",
+  "Received salary 45,000, spent 1,200 on groceries",
+  "Sold goods to Raju for 3,500, bought stock for 1,200",
 ];
 
 function Dashboard() {
   const { transactions, language } = useLedger();
   const hydrated = useHydrated();
   const { open } = useRecorder();
+  const { scan, ask } = useTools();
+  const [mode, setMode] = useState<"record" | "scan">("record");
+  const scanning = mode === "scan";
   const today = todayTransactions(transactions);
   const { received, paid, net } = totals(today);
-  const otherDatesCount = transactions.length - today.length;
-  const monthTxns = filterTransactions(transactions, { type: "all", period: "this_month", search: "" });
-  const { net: monthNet } = totals(monthTxns);
   const lang = getLanguage(language);
+  const month = hydrated ? monthTotals(transactions).net : 0;
+  const health = hydrated ? healthScore(transactions) : null;
+  const tone = health ? HEALTH_TONE[health.tone] : null;
   const dateLabel = hydrated
     ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
     : "Today";
 
   const loadSample = () => {
     const sample = buildSample();
-    replaceLedger(sample.transactions, sample.parties);
-    toast.success("Example shop data loaded");
+    replaceLedger(sample.transactions, sample.parties, sample.tracks);
+    toast.success("Example data loaded");
   };
 
   return (
     <>
-      <PageHeading eyebrow={`Hi, Lokesh · ${dateLabel}`} title="Today's money" />
+      <PageHeading eyebrow={`Hi, Lokesh · ${dateLabel}`} title="Today's money">
+        <button
+          type="button"
+          onClick={ask}
+          className="group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-full border border-border bg-card py-1.5 pr-5 pl-1.5 text-left shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+        >
+          <span className="voice-ring flex h-11 w-11 items-center justify-center rounded-full p-[3px] transition-transform duration-500 group-hover:rotate-180">
+            <span className="voice-core flex h-full w-full items-center justify-center rounded-full transition-transform duration-500 group-hover:-rotate-180">
+              <Sparkles className="h-4 w-4 text-indigo" />
+            </span>
+          </span>
+          <span className="min-w-0">
+            <span className="block leading-tight font-medium">Ask wallet.ai</span>
+            <span className="block text-sm leading-tight text-muted-foreground">Questions about your money</span>
+          </span>
+        </button>
+      </PageHeading>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <Reveal>
           <section className="relative flex h-full flex-col justify-between overflow-hidden rounded-3xl bg-navy p-7 text-navy-foreground sm:p-9">
-            <div>
-              <p className="text-sm text-navy-foreground/70">Listening in {lang.label}</p>
-              <h2 className="display mt-3 max-w-md text-4xl sm:text-5xl">Just say it. We'll write it down.</h2>
-            </div>
-            <div className="mt-10 flex flex-wrap items-center gap-5">
-              <button
-                type="button"
-                onClick={() => open()}
-                className="group flex h-16 items-center gap-3 rounded-full bg-navy-foreground pl-2 pr-7 text-lg font-medium text-navy transition-transform duration-200 hover:scale-[1.03] active:scale-95"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mode}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-peach text-navy">
-                  <Mic className="h-5 w-5" />
-                </span>
-                Record an entry
-              </button>
-              <Waveform bars={18} className="h-10 text-navy-foreground/45" />
-            </div>
-            <div className="mt-8 border-t border-navy-foreground/15 pt-5">
-              <p className="text-sm text-navy-foreground/70">Or start from an example</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {PROMPTS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => open(p)}
-                    className="rounded-full border border-navy-foreground/25 px-3.5 py-1.5 text-left text-sm transition-colors hover:bg-navy-foreground hover:text-navy"
+                <p className="text-sm text-navy-foreground/70">
+                  {scanning ? "Read by Sarvam Document AI" : `Listening in ${lang.label}`}
+                </p>
+                <h2 className="display mt-3 max-w-md text-4xl sm:text-5xl">
+                  {scanning
+                    ? "Snap a bill. We'll pick out every item."
+                    : "Say what you spent or earned. We'll track every rupee."}
+                </h2>
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="mt-10 flex flex-wrap items-center gap-4">
+              <motion.button
+                layout
+                type="button"
+                onClick={() => (scanning ? scan() : open())}
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                className="flex h-16 items-center gap-3 overflow-hidden rounded-full bg-navy-foreground pr-7 pl-2 text-lg font-medium text-navy active:scale-95"
+              >
+                <motion.span
+                  layout
+                  className={cn(
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-colors duration-300",
+                    scanning ? "bg-amber text-amber-foreground" : "bg-peach text-navy",
+                  )}
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={mode}
+                      initial={{ scale: 0.4, rotate: -60, opacity: 0 }}
+                      animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                      exit={{ scale: 0.4, rotate: 60, opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                    >
+                      {scanning ? <Camera className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                    </motion.span>
+                  </AnimatePresence>
+                </motion.span>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={mode}
+                    layout="position"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12 }}
+                    transition={{ duration: 0.16 }}
+                    className="whitespace-nowrap"
                   >
-                    “{p}”
+                    {scanning ? "Scan a receipt" : "Record an entry"}
+                  </motion.span>
+                </AnimatePresence>
+              </motion.button>
+
+              <div
+                role="group"
+                aria-label="How to add an entry"
+                className="inline-flex rounded-full border border-navy-foreground/20 bg-navy-foreground/10 p-1"
+              >
+                {(
+                  [
+                    ["record", "Record by voice", Mic],
+                    ["scan", "Scan a receipt instead", Camera],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={mode === key}
+                    onClick={() => setMode(key)}
+                    className={cn(
+                      "relative flex h-11 w-12 items-center justify-center rounded-full transition-colors duration-200",
+                      mode === key ? "text-navy" : "text-navy-foreground/70 hover:text-navy-foreground",
+                    )}
+                  >
+                    {mode === key && (
+                      <motion.span
+                        layoutId="entry-mode"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-navy-foreground"
+                      />
+                    )}
+                    <Icon className="relative h-5 w-5" />
                   </button>
                 ))}
               </div>
+              {!scanning && <Waveform bars={14} className="hidden h-10 text-navy-foreground/45 sm:flex" />}
+            </div>
+
+            <div className="mt-8 min-h-36 border-t border-navy-foreground/15 pt-5">
+              <AnimatePresence mode="wait" initial={false}>
+                {scanning ? (
+                  <motion.div
+                    key="scan"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <p className="text-sm text-navy-foreground/70">Works with</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {["Grocery and shop bills", "Restaurant bills", "Supplier invoices"].map((t) => (
+                        <span key={t} className="rounded-full border border-navy-foreground/25 px-3.5 py-1.5 text-sm">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-3 text-sm text-navy-foreground/70">You check every item before it is saved.</p>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="record"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <p className="text-sm text-navy-foreground/70">Or start from an example</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {PROMPTS.map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => open(p)}
+                          className="rounded-full border border-navy-foreground/25 px-3.5 py-1.5 text-left text-sm transition-colors hover:bg-navy-foreground hover:text-navy"
+                        >
+                          “{p}”
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </section>
         </Reveal>
 
         <Reveal delay={0.08}>
           <section aria-label="Money movement today" className={cn(card, "flex h-full flex-col p-7 sm:p-9")}>
-            <HealthScoreCard />
-
-            {/* Net today + This month net — side by side with divider */}
-            <div className="mt-5 flex items-stretch gap-0">
-              {/* Left — Net today */}
-              <div className="flex-1">
+            <div className="grid grid-cols-2 divide-x divide-border">
+              <div className="min-w-0 pr-4 sm:pr-6">
                 <p className="eyebrow">Net today</p>
-                <p className={cn("display mt-3 text-5xl sm:text-6xl", net < 0 ? "text-expense" : "text-foreground")}>
+                <p
+                  className={cn(
+                    "display mt-3 text-[clamp(2rem,7vw,3.5rem)] break-words",
+                    net < 0 ? "text-expense" : "text-foreground",
+                  )}
+                >
                   {net < 0 ? "−" : ""}
                   <CountUp value={Math.abs(net)} format={inr} />
                 </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {today.length === 0
-                    ? "Nothing today."
-                    : `${today.length} ${today.length === 1 ? "entry" : "entries"} today.`}
+              </div>
+              <div className="min-w-0 pl-4 sm:pl-6">
+                <p className="eyebrow">This month</p>
+                <p
+                  data-testid="month-total"
+                  className={cn(
+                    "display mt-3 text-[clamp(2rem,7vw,3.5rem)] break-words",
+                    month < 0 ? "text-expense" : "text-income",
+                  )}
+                >
+                  {month < 0 ? "−" : ""}
+                  <CountUp value={Math.abs(month)} format={inr} />
                 </p>
               </div>
+            </div>
+            <p className="mt-3 mb-6 text-muted-foreground">
+              {today.length === 0
+                ? "Nothing recorded yet today."
+                : `${today.length} ${today.length === 1 ? "entry" : "entries"} recorded today.`}
+            </p>
 
-              {/* Divider */}
-              <div className="mx-5 w-px self-stretch bg-border" />
-
-              {/* Right — This month net */}
-              <div className="flex-1">
-                <p className="eyebrow">This month</p>
-                <p className={cn("display mt-3 text-5xl sm:text-6xl", monthNet < 0 ? "text-expense" : "text-income")}>
-                  {monthNet < 0 ? "−" : "+"}
-                  <CountUp value={Math.abs(monthNet)} format={inr} />
+            <div
+              aria-label="Money health score"
+              className={cn(
+                "mt-auto grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-2xl p-4 transition-colors duration-500",
+                tone ? tone.box : "bg-muted",
+              )}
+            >
+              <p className={cn("display text-5xl", tone ? tone.text : "text-muted-foreground")}>
+                {health ? health.score : "–"}
+                <span className="text-xl opacity-60">/10</span>
+              </p>
+              <div className="min-w-0">
+                <p className="text-xs font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  Health score · Sarvam Prism
                 </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {monthTxns.length === 0
-                    ? "No entries yet."
-                    : `${monthTxns.length} ${monthTxns.length === 1 ? "entry" : "entries"}.`}
+                <p className={cn("mt-0.5 font-semibold", tone ? tone.text : "text-foreground")}>
+                  {health ? health.label : "Not scored yet"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {health ? health.note : "Record what came in this month to see your score."}
                 </p>
               </div>
             </div>
 
-            <div className="mt-auto grid grid-cols-2 gap-3 pt-8">
+            <div className="mt-3 grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-income-soft p-4">
                 <p className="text-sm font-medium text-income">Money in</p>
                 <p className="mt-1 text-2xl font-semibold text-income">
@@ -167,28 +325,18 @@ function Dashboard() {
             <EmptyState
               title="No entries today"
               hint={
-                otherDatesCount > 0
-                  ? `${otherDatesCount} ${otherDatesCount === 1 ? "entry" : "entries"} recorded on other dates — check History to see them.`
-                  : transactions.length === 0
-                    ? "Record your first sale or expense, or load an example shop to look around."
-                    : "Tap record and say what you sold or spent."
+                transactions.length === 0
+                  ? "Record your first expense or earning, or load example data to look around."
+                  : "Tap record and say what you spent or earned."
               }
             >
-              {otherDatesCount > 0 ? (
-                <Link to="/history" className={btnPrimary}>
-                  View in History <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : (
-                <>
-                  <button type="button" className={btnPrimary} onClick={() => open()}>
-                    <Mic className="h-4 w-4" /> Record an entry
-                  </button>
-                  {hydrated && transactions.length === 0 && (
-                    <button type="button" className={btnOutline} onClick={loadSample}>
-                      Load example data
-                    </button>
-                  )}
-                </>
+              <button type="button" className={btnPrimary} onClick={() => open()}>
+                <Mic className="h-4 w-4" /> Record an entry
+              </button>
+              {hydrated && transactions.length === 0 && (
+                <button type="button" className={btnOutline} onClick={loadSample}>
+                  Load example data
+                </button>
               )}
             </EmptyState>
           ) : (

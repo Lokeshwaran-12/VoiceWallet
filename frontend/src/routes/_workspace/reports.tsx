@@ -16,9 +16,9 @@ export const Route = createFileRoute("/_workspace/reports")({
   head: () => ({
     meta: [
       { title: "Reports — VoiceWallet" },
-      { name: "description", content: "Your month in business: sales, expenses, profit and where the money went." },
+      { name: "description", content: "Your month in money: what came in, what went out and where it went." },
       { property: "og:title", content: "Reports — VoiceWallet" },
-      { property: "og:description", content: "Your month in business: sales, expenses, profit and where the money went." },
+      { property: "og:description", content: "Your month in money: what came in, what went out and where it went." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -54,12 +54,12 @@ function ReportsPage() {
 
   const share = () => {
     const month = new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-    const text = `VoiceWallet report — ${month}\n\nSales: ${inr(report.sales)}\nExpenses: ${inr(report.expenses)}\nProfit: ${report.profit < 0 ? "-" : ""}${inr(report.profit)}\n\n${lines.join("\n")}`;
+    const text = `VoiceWallet report — ${month}\n\nMoney in: ${inr(report.sales)}\nExpenses: ${inr(report.expenses)}\nProfit: ${report.profit < 0 ? "-" : ""}${inr(report.profit)}\n\n${lines.join("\n")}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   };
 
   const cards = [
-    { label: "Sales", value: report.sales, sub: "Everything you sold", tone: "text-income" },
+    { label: "Money in", value: report.sales, sub: "Everything you earned or sold", tone: "text-income" },
     { label: "Money received", value: report.received, sub: `${inr(report.toCollect)} still to collect`, tone: "text-foreground" },
     { label: "Expenses", value: report.expenses, sub: "Everything you spent", tone: "text-expense" },
     { label: "Money paid", value: report.paidOut, sub: `${inr(report.toPay)} still to pay`, tone: "text-foreground" },
@@ -74,7 +74,7 @@ function ReportsPage() {
 
   return (
     <>
-      <PageHeading eyebrow={report.periodLabel} title="Your month in business">
+      <PageHeading eyebrow={report.periodLabel} title="Your month in money">
         <button type="button" className={btnOutline} onClick={share}>
           <Share2 className="h-4 w-4" /> Share on WhatsApp
         </button>

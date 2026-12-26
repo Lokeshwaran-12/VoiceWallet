@@ -14,6 +14,7 @@ import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as WorkspaceDashboardRouteImport } from './routes/_workspace/dashboard'
 import { Route as WorkspaceHistoryRouteImport } from './routes/_workspace/history'
 import { Route as WorkspaceReportsRouteImport } from './routes/_workspace/reports'
+import { Route as WorkspaceTrackRouteImport } from './routes/_workspace/track'
 import { Route as WorkspacePartiesIndexRouteImport } from './routes/_workspace/parties.index'
 import { Route as WorkspacePartiesIdRouteImport } from './routes/_workspace/parties.$id'
 
@@ -41,6 +42,11 @@ const WorkspaceReportsRoute = WorkspaceReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceTrackRoute = WorkspaceTrackRouteImport.update({
+  id: '/track',
+  path: '/track',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspacePartiesIndexRoute = WorkspacePartiesIndexRouteImport.update({
   id: '/parties/',
   path: '/parties/',
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof WorkspaceDashboardRoute
   '/history': typeof WorkspaceHistoryRoute
   '/reports': typeof WorkspaceReportsRoute
+  '/track': typeof WorkspaceTrackRoute
   '/parties/$id': typeof WorkspacePartiesIdRoute
   '/parties/': typeof WorkspacePartiesIndexRoute
 }
@@ -65,6 +72,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof WorkspaceDashboardRoute
   '/history': typeof WorkspaceHistoryRoute
   '/reports': typeof WorkspaceReportsRoute
+  '/track': typeof WorkspaceTrackRoute
   '/parties/$id': typeof WorkspacePartiesIdRoute
   '/parties': typeof WorkspacePartiesIndexRoute
 }
@@ -75,15 +83,29 @@ export interface FileRoutesById {
   '/_workspace/dashboard': typeof WorkspaceDashboardRoute
   '/_workspace/history': typeof WorkspaceHistoryRoute
   '/_workspace/reports': typeof WorkspaceReportsRoute
+  '/_workspace/track': typeof WorkspaceTrackRoute
   '/_workspace/parties/$id': typeof WorkspacePartiesIdRoute
   '/_workspace/parties/': typeof WorkspacePartiesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/dashboard' | '/history' | '/reports' | '/parties/$id' | '/parties/'
+    | '/'
+    | '/dashboard'
+    | '/history'
+    | '/reports'
+    | '/track'
+    | '/parties/$id'
+    | '/parties/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard' | '/history' | '/reports' | '/parties/$id' | '/parties'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/history'
+    | '/reports'
+    | '/track'
+    | '/parties/$id'
+    | '/parties'
   id:
     | '__root__'
     | '/'
@@ -91,6 +113,7 @@ export interface FileRouteTypes {
     | '/_workspace/dashboard'
     | '/_workspace/history'
     | '/_workspace/reports'
+    | '/_workspace/track'
     | '/_workspace/parties/$id'
     | '/_workspace/parties/'
   fileRoutesById: FileRoutesById
@@ -137,6 +160,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceReportsRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/_workspace/track': {
+      id: '/_workspace/track'
+      path: '/track'
+      fullPath: '/track'
+      preLoaderRoute: typeof WorkspaceTrackRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/_workspace/parties/': {
       id: '/_workspace/parties/'
       path: '/parties'
@@ -158,6 +188,7 @@ interface WorkspaceRouteChildren {
   WorkspaceDashboardRoute: typeof WorkspaceDashboardRoute
   WorkspaceHistoryRoute: typeof WorkspaceHistoryRoute
   WorkspaceReportsRoute: typeof WorkspaceReportsRoute
+  WorkspaceTrackRoute: typeof WorkspaceTrackRoute
   WorkspacePartiesIdRoute: typeof WorkspacePartiesIdRoute
   WorkspacePartiesIndexRoute: typeof WorkspacePartiesIndexRoute
 }
@@ -166,6 +197,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceDashboardRoute: WorkspaceDashboardRoute,
   WorkspaceHistoryRoute: WorkspaceHistoryRoute,
   WorkspaceReportsRoute: WorkspaceReportsRoute,
+  WorkspaceTrackRoute: WorkspaceTrackRoute,
   WorkspacePartiesIdRoute: WorkspacePartiesIdRoute,
   WorkspacePartiesIndexRoute: WorkspacePartiesIndexRoute,
 }

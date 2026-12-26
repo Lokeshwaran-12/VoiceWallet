@@ -1,0 +1,5 @@
+[
+ {"capability":"code","source":"github:Lokeshwaran-12/voice-ledger-stories","outcome":"copy as-is (same Lovable TanStack template)","status":"in_progress","next_action":"verify build and routes"},
+ {"capability":"schema/records/auth/storage","source":"none (ledger data lives in browser localStorage)","outcome":"nothing to migrate","status":"verified","next_action":""},
+ {"capability":"external providers","source":"VITE_API_URL live server for receipt scan and wallet.ai (roadmap item, not yet wired)","outcome":"preserve","status":"pending","next_action":"user supplies server URL"}
+]

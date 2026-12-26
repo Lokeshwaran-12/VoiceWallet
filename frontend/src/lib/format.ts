@@ -3,28 +3,22 @@ export function inr(amount: number): string {
   return `₹${rounded.toLocaleString("en-IN")}`;
 }
 
+/** Short form for tight spaces: ₹9.8k, ₹1.2L. */
+export function compactInr(amount: number): string {
+  const n = Math.abs(amount);
+  const trim = (v: number) => String(Math.round(v * 10) / 10);
+  if (n >= 100000) return `₹${trim(n / 100000)}L`;
+  if (n >= 1000) return `₹${trim(n / 1000)}k`;
+  return `₹${Math.round(n)}`;
+}
+
 export function signedInr(amount: number): string {
   if (amount === 0) return inr(0);
   return `${amount > 0 ? "+" : "−"}${inr(amount)}`;
 }
 
 export function timeLabel(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  const timeStr = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-
-  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-  const txnKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
-  if (txnKey === todayKey) return timeStr;
-
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yKey = `${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`;
-  if (txnKey === yKey) return `Yesterday · ${timeStr}`;
-
-  const dateStr = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  return `${dateStr} · ${timeStr}`;
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
 export function initials(name: string): string {

@@ -23,9 +23,9 @@ export const Route = createFileRoute("/_workspace/parties/")({
   head: () => ({
     meta: [
       { title: "Parties — VoiceWallet" },
-      { name: "description", content: "Customers and suppliers, with what is still to collect and to pay." },
+      { name: "description", content: "Friends, family, customers and suppliers, with what is still to collect and to pay." },
       { property: "og:title", content: "Parties — VoiceWallet" },
-      { property: "og:description", content: "Customers and suppliers, with what is still to collect and to pay." },
+      { property: "og:description", content: "Friends, family, customers and suppliers, with what is still to collect and to pay." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -166,7 +166,7 @@ function PartiesPage() {
               title="No parties found"
               hint={
                 parties.length === 0
-                  ? "Add a customer or supplier, or just mention their name while recording."
+                  ? "Add anyone you share money with, or just mention their name while recording."
                   : "Nothing matches this filter."
               }
             >
@@ -216,7 +216,7 @@ function PartiesPage() {
         <DialogContent className="rounded-3xl bg-background p-7 sm:max-w-md">
           <DialogHeader className="text-left">
             <DialogTitle className="display text-4xl">Add a party</DialogTitle>
-            <DialogDescription>A customer or supplier you deal with.</DialogDescription>
+            <DialogDescription>A friend, landlord, customer or supplier you deal with.</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="mt-2 space-y-4">
             <label className="block text-sm font-medium">

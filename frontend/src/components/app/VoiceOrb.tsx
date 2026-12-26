@@ -116,13 +116,13 @@ export function VoiceOrb({
   }, [listening, reduce]);
 
   return (
-    <div className="relative mx-auto flex aspect-square w-60 items-center justify-center sm:w-72">
+    <div className="relative mx-auto flex aspect-square w-52 items-center justify-center sm:w-60">
       <svg aria-hidden viewBox="0 0 320 320" className="absolute inset-0 h-full w-full">
         <defs>
           <linearGradient id="orb-bars" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="320" y2="320">
-            <stop offset="0" stopColor="var(--peach)" />
-            <stop offset="0.5" stopColor="var(--lavender)" />
-            <stop offset="1" stopColor="var(--sky)" />
+            <stop offset="0" stopColor="var(--lavender)" />
+            <stop offset="0.5" stopColor="var(--indigo)" />
+            <stop offset="1" stopColor="var(--peach)" />
           </linearGradient>
         </defs>
         <circle cx={CENTER} cy={CENTER} r={INNER - 6} fill="none" stroke="currentColor" strokeOpacity="0.12" />
@@ -161,8 +161,8 @@ export function VoiceOrb({
         disabled={disabled}
         aria-label={listening ? "Stop listening" : "Start listening"}
         className={cn(
-          "relative flex h-28 w-28 items-center justify-center rounded-full shadow-lift transition-[transform,background-color,color] duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-navy-foreground disabled:opacity-40 sm:h-32 sm:w-32",
-          listening ? "bg-expense text-primary-foreground" : "bg-background text-foreground",
+          "relative flex h-24 w-24 items-center justify-center rounded-full shadow-lift transition-[transform,background-color,color] duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-40 sm:h-28 sm:w-28",
+          listening ? "bg-expense text-primary-foreground" : "voice-core text-foreground",
         )}
       >
         {listening ? <Square className="h-9 w-9 rounded-md fill-current" /> : <Mic className="h-11 w-11" strokeWidth={1.6} />}

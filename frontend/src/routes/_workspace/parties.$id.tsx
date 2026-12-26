@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_workspace/parties/$id")({
   head: () => ({
     meta: [
       { title: "Party — VoiceWallet" },
-      { name: "description", content: "Sales, expenses and pending balance with this party." },
+      { name: "description", content: "Money in, money out and pending balance with this person." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -117,7 +117,7 @@ function PartyDetail() {
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl bg-income-soft p-6">
-          <p className="text-sm font-medium text-income">Sales</p>
+          <p className="text-sm font-medium text-income">Money in</p>
           <p className="display mt-2 text-5xl text-income">
             <CountUp value={party.total_sales} format={inr} />
           </p>

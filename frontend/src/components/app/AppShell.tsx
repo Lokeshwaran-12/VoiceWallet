@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, Check, ChevronDown, History, Home, Mic, Users } from "lucide-react";
+import { BarChart3, Camera, Check, ChevronDown, History, Home, Mic, Sparkles, Target, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   DropdownMenu,
@@ -13,32 +13,46 @@ import { getLanguage, LANGUAGES } from "@/lib/languages";
 import { setLanguage, useLedger } from "@/lib/store";
 import { btnPrimary } from "@/lib/ui";
 import { useRecorder } from "./recorder";
+import { ToolsProvider, useTools } from "./tools";
 
 const NAV = [
   { to: "/dashboard", label: "Today", icon: Home },
   { to: "/history", label: "History", icon: History },
+  { to: "/track", label: "Track", icon: Target },
   { to: "/parties", label: "Parties", icon: Users },
   { to: "/reports", label: "Reports", icon: BarChart3 },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <ToolsProvider>
+      <Shell>{children}</Shell>
+    </ToolsProvider>
+  );
+}
+
+const iconBtn =
+  "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-input bg-card px-3 text-sm font-medium transition-colors hover:border-foreground";
+
+function Shell({ children }: { children: ReactNode }) {
   const { open } = useRecorder();
+  const { scan, ask } = useTools();
   const { language } = useLedger();
   const lang = getLanguage(language);
 
   return (
-    <div className="min-h-dvh pb-28 md:pb-16">
+    <div className="min-h-dvh pb-28 lg:pb-16">
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-[4.5rem] max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link to="/" aria-label="VoiceWallet home">
             <Logo />
           </Link>
-          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
             {NAV.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
-                className="rounded-full px-4 py-2 text-[0.95rem] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="rounded-full px-3 py-2 text-[0.95rem] xl:px-4 font-medium text-muted-foreground transition-colors hover:text-foreground"
                 activeProps={{ className: "bg-accent text-foreground!" }}
               >
                 {item.label}
@@ -71,7 +85,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="hidden md:block">
+            <button type="button" onClick={scan} aria-label="Scan receipt" className={iconBtn}>
+              <Camera className="h-5 w-5" />
+              <span className="hidden xl:inline">Scan receipt</span>
+            </button>
+            <button type="button" onClick={ask} aria-label="Ask wallet.ai" className={iconBtn}>
+              <Sparkles className="h-5 w-5 text-indigo" />
+              <span className="hidden xl:inline">wallet.ai</span>
+            </button>
+            <div className="hidden lg:block">
               <button type="button" onClick={() => open()} className={btnPrimary}>
                 <Mic className="h-4 w-4" /> Record
               </button>
@@ -84,22 +106,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 items-center rounded-2xl border border-border bg-card/95 px-2 py-1.5 shadow-lift backdrop-blur-md md:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-center rounded-2xl border border-border bg-card/95 py-1.5 pr-2 pl-1 shadow-lift backdrop-blur-md lg:hidden"
       >
-        {NAV.slice(0, 2).map((item) => (
+        {NAV.map((item) => (
           <TabLink key={item.to} {...item} />
         ))}
         <button
           type="button"
           onClick={() => open()}
           aria-label="Record an entry"
-          className="mx-auto -mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-transform active:scale-95"
+          className="-mt-7 ml-1 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-transform active:scale-95"
         >
           <Mic className="h-6 w-6" />
         </button>
-        {NAV.slice(2).map((item) => (
-          <TabLink key={item.to} {...item} />
-        ))}
       </nav>
     </div>
   );

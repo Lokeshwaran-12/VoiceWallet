@@ -21,9 +21,9 @@ export const Route = createFileRoute("/_workspace/history")({
   head: () => ({
     meta: [
       { title: "History — VoiceWallet" },
-      { name: "description", content: "Search and filter every sale and expense you have recorded." },
+      { name: "description", content: "Search and filter everything you have spent or earned." },
       { property: "og:title", content: "History — VoiceWallet" },
-      { property: "og:description", content: "Search and filter every sale and expense you have recorded." },
+      { property: "og:description", content: "Search and filter everything you have spent or earned." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -141,7 +141,7 @@ function HistoryPage() {
                   ? "Try a different search word, or clear the filters."
                   : period === "this_month" && transactions.length > 0
                     ? "Nothing matches this month. Switch to All time to see older entries."
-                    : "Record a sale or expense and it will appear here."
+                    : "Record what you spent or earned and it will appear here."
               }
             >
               <button type="button" className={btnPrimary} onClick={() => open()}>

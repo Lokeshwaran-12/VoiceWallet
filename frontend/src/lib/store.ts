@@ -1,39 +1,36 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_LANGUAGE } from "./languages";
-import type { DraftEntry, Party, Transaction } from "./types";
+import { dayKey, timestampFor } from "./ledger";
+import { nextMonth, planToTrack } from "./track";
+import type { DraftEntry, Party, TrackItem, Transaction } from "./types";
 
 const KEY = "voicewallet.v1";
 
 export interface LedgerState {
   transactions: Transaction[];
   parties: Party[];
+  tracks: TrackItem[];
   language: string;
 }
 
-const EMPTY: LedgerState = { transactions: [], parties: [], language: DEFAULT_LANGUAGE };
+const EMPTY: LedgerState = { transactions: [], parties: [], tracks: [], language: DEFAULT_LANGUAGE };
 
 let state: LedgerState = EMPTY;
 let loaded = false;
 const listeners = new Set<() => void>();
-
-const LANG_KEY = "voicewallet_lang";
 
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
     const raw = window.localStorage.getItem(KEY);
-    // Read dedicated language key as fallback (persists even before first transaction)
-    const savedLang = window.localStorage.getItem(LANG_KEY) ?? DEFAULT_LANGUAGE;
-    if (!raw) {
-      state = { ...EMPTY, language: savedLang };
-      return;
-    }
+    if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<LedgerState>;
     state = {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       parties: Array.isArray(parsed.parties) ? parsed.parties : [],
-      language: typeof parsed.language === "string" ? parsed.language : savedLang,
+      tracks: Array.isArray(parsed.tracks) ? parsed.tracks : [],
+      language: typeof parsed.language === "string" ? parsed.language : DEFAULT_LANGUAGE,
     };
   } catch {
     state = EMPTY;
@@ -88,20 +85,21 @@ function withParties(parties: Party[], names: string[], now: string): Party[] {
 
 export function saveEntries(entries: DraftEntry[], language: string): number {
   load();
-  const now = new Date().toISOString();
+  const date = new Date();
+  const now = date.toISOString();
   const txns: Transaction[] = entries
     .filter((e) => Number(e.amount) > 0)
     .map((e) => ({
       id: crypto.randomUUID(),
       type: e.type,
-      item: e.item.trim() || (e.type === "income" ? "Sale" : e.category),
+      item: e.item.trim() || e.category,
       amount: Number(e.amount),
       category: e.category,
       payment_method: e.payment_method,
       party: e.party.trim() || null,
       original_text: e.original_text,
       language,
-      timestamp: e.resolved_timestamp ?? now,
+      timestamp: timestampFor(e.date, date),
       has_bill: false,
       status: e.status,
     }));
@@ -168,12 +166,87 @@ export function setPartyPhone(id: string, phone: string) {
 
 export function setLanguage(language: string) {
   load();
-  // Save to dedicated key for instant persistence even before any transactions exist
-  try { window.localStorage.setItem(LANG_KEY, language); } catch {}
   commit({ ...state, language });
 }
 
-export function replaceLedger(transactions: Transaction[], parties: Party[]) {
+export function replaceLedger(transactions: Transaction[], parties: Party[], tracks: TrackItem[] = state.tracks) {
   load();
-  commit({ ...state, transactions, parties });
+  commit({ ...state, transactions, parties, tracks });
+}
+
+/** Saves spoken plans (payments due, EMIs, goals) to Track. Returns how many were kept. */
+export function savePlans(entries: DraftEntry[]): number {
+  load();
+  const now = new Date().toISOString();
+  const items = entries
+    .filter((e) => e.plan && Number(e.amount) > 0)
+    .map((e) => planToTrack(e, crypto.randomUUID(), now));
+  if (items.length === 0) return 0;
+  commit({ ...state, tracks: [...items, ...state.tracks] });
+  return items.length;
+}
+
+export function addTrack(item: Omit<TrackItem, "id" | "created_at" | "done">) {
+  load();
+  const full: TrackItem = { ...item, id: crypto.randomUUID(), created_at: new Date().toISOString(), done: false };
+  commit({ ...state, tracks: [full, ...state.tracks] });
+}
+
+export function deleteTrack(id: string) {
+  load();
+  commit({ ...state, tracks: state.tracks.filter((t) => t.id !== id) });
+}
+
+function ledgerEntry(item: TrackItem, label: string): DraftEntry {
+  const income = item.direction === "receive";
+  return {
+    key: item.id,
+    type: income ? "income" : "expense",
+    item: label,
+    amount: item.amount,
+    category: income ? "Income" : "Other",
+    payment_method: "Cash",
+    party: item.party ?? "",
+    status: "paid",
+    original_text: "",
+    date: dayKey(new Date()),
+  };
+}
+
+/** Settles a payment that was due: it leaves Track and is written into today's entries. */
+export function settleTrack(id: string) {
+  load();
+  const item = state.tracks.find((t) => t.id === id);
+  if (!item || item.done) return;
+  saveEntries([ledgerEntry(item, item.title)], state.language);
+  commit({ ...state, tracks: state.tracks.map((t) => (t.id === id ? { ...t, done: true } : t)) });
+}
+
+/** Pays this month's instalment: records the expense and moves the EMI to next month. */
+export function payEmi(id: string) {
+  load();
+  const item = state.tracks.find((t) => t.id === id);
+  if (!item || item.done) return;
+  saveEntries([ledgerEntry(item, item.title)], state.language);
+  const paid = item.paid + 1;
+  commit({
+    ...state,
+    tracks: state.tracks.map((t) =>
+      t.id === id ? { ...t, paid, date: nextMonth(t.date), done: t.months > 0 && paid >= t.months } : t,
+    ),
+  });
+}
+
+/** Puts money towards a goal; the goal is done once the target is reached. */
+export function addToGoal(id: string, amount: number) {
+  load();
+  if (!(amount > 0)) return;
+  commit({
+    ...state,
+    tracks: state.tracks.map((t) => {
+      if (t.id !== id) return t;
+      const paid = Math.min(t.amount, t.paid + amount);
+      return { ...t, paid, done: paid >= t.amount };
+    }),
+  });
 }

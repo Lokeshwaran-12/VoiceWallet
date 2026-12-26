@@ -82,17 +82,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "VoiceWallet — speak it, it's in the books" },
+      { title: "VoiceWallet — save more in 2027, just speak" },
       {
         name: "description",
         content:
-          "VoiceWallet is a voice ledger for small businesses. Speak your sales and expenses in any Indian language and see them sorted.",
+          "VoiceWallet tracks every rupee by voice. Speak what you spent or earned in any Indian language, for your home or your shop.",
       },
       { name: "author", content: "VoiceWallet" },
-      { property: "og:title", content: "VoiceWallet — speak it, it's in the books" },
+      { property: "og:title", content: "VoiceWallet — save more in 2027, just speak" },
       {
         property: "og:description",
-        content: "Speak your sales and expenses in any Indian language and see them sorted.",
+        content: "Speak what you spent or earned in any Indian language and see every rupee sorted.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

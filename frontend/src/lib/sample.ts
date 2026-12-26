@@ -1,11 +1,14 @@
-import type { Party, Transaction, TxnStatus, TxnType } from "./types";
+import { dayKey } from "./ledger";
+import type { Party, TrackItem, Transaction, TxnStatus, TxnType } from "./types";
 
 type Row = [daysAgo: number, hour: number, type: TxnType, item: string, amount: number, category: string, payment: string, party: string | null, status: TxnStatus];
 
 const ROWS: Row[] = [
-  [0, 9, "expense", "Tea and snacks", 120, "Food", "Cash", null, "paid"],
+  [0, 8, "expense", "Groceries", 1200, "Food", "UPI", null, "paid"],
+  [0, 9, "expense", "Chai", 30, "Food", "Cash", null, "paid"],
   [0, 10, "income", "12 cotton saris", 8400, "Sales", "UPI", "Meena", "paid"],
   [0, 11, "expense", "Auto to market", 600, "Transport", "Cash", null, "paid"],
+  [1, 9, "income", "Salary", 45000, "Salary", "Bank", null, "paid"],
   [1, 12, "income", "Blouse pieces", 2000, "Sales", "Cash", "Ramesh", "unpaid"],
   [1, 16, "expense", "Thread and buttons", 1450, "Stock", "UPI", "Kumar Traders", "paid"],
   [2, 10, "income", "Wedding order advance", 15000, "Sales", "Bank", "Meena", "paid"],
@@ -15,14 +18,14 @@ const ROWS: Row[] = [
   [6, 13, "income", "Tailoring work", 1800, "Sales", "Cash", "Ramesh", "paid"],
   [8, 10, "expense", "Helper wages", 3500, "Wages", "Cash", null, "paid"],
   [9, 12, "income", "Festival sale", 11200, "Sales", "UPI", null, "paid"],
-  [11, 9, "expense", "Shop rent", 6000, "Rent", "Bank", null, "paid"],
+  [11, 9, "expense", "House rent", 12000, "Rent", "Bank", null, "paid"],
   [13, 17, "income", "School uniforms", 7600, "Sales", "Cash", "Meena", "unpaid"],
   [15, 11, "expense", "Petrol", 500, "Transport", "UPI", null, "paid"],
   [18, 14, "income", "Curtain stitching", 2400, "Sales", "UPI", null, "paid"],
 ];
 
-/** Example shop data, dated relative to now, for trying the app out. */
-export function buildSample(now = new Date()): { transactions: Transaction[]; parties: Party[] } {
+/** Example personal and business data, dated relative to now, for trying the app out. */
+export function buildSample(now = new Date()): { transactions: Transaction[]; parties: Party[]; tracks: TrackItem[] } {
   const transactions = ROWS.map(([daysAgo, hour, type, item, amount, category, payment, party, status]) => {
     const d = new Date(now);
     d.setDate(d.getDate() - daysAgo);
@@ -49,5 +52,25 @@ export function buildSample(now = new Date()): { transactions: Transaction[]; pa
     { id: crypto.randomUUID(), name: "Ramesh", phone: "+91 90030 54321", created_at: created },
     { id: crypto.randomUUID(), name: "Kumar Traders", created_at: created },
   ];
-  return { transactions, parties };
+  const ahead = (days: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  const track = (over: Partial<TrackItem> & Pick<TrackItem, "kind" | "title" | "amount" | "date">): TrackItem => ({
+    id: crypto.randomUUID(),
+    direction: "pay",
+    party: null,
+    months: 0,
+    paid: 0,
+    done: false,
+    created_at: created,
+    ...over,
+  });
+  const tracks: TrackItem[] = [
+    track({ kind: "due", title: "Collect from Ramesh", amount: 2000, date: ahead(2), direction: "receive", party: "Ramesh" }),
+    track({ kind: "due", title: "Pay Kumar Traders", amount: 9800, date: ahead(5), party: "Kumar Traders" }),
+    track({ kind: "emi", title: "Bike loan EMI", amount: 4200, date: ahead(9), months: 24, paid: 9 }),
+    track({ kind: "due", title: "School fees", amount: 18000, date: ahead(16) }),
+    track({ kind: "emi", title: "Phone EMI", amount: 1850, date: ahead(21), months: 12, paid: 4 }),
+    track({ kind: "goal", title: "Emergency fund", amount: 100000, date: ahead(180), paid: 38000 }),
+    track({ kind: "goal", title: "Goa trip", amount: 30000, date: ahead(75), paid: 12000 }),
+  ];
+  return { transactions, parties, tracks };
 }
