@@ -54,3 +54,16 @@ app.include_router(prism.router, prefix="/api", tags=["Prism"])
 @app.get("/")
 def root():
     return {"status": "VoiceWallet API running", "version": "1.0.0"}
+
+
+@app.get("/tunnel-url")
+def tunnel_url():
+    """Returns current Cloudflare tunnel URL — useful when URL changes on restart."""
+    import os
+    url_file = os.path.join(os.path.dirname(__file__), "..", "tunnel_url.txt")
+    try:
+        with open(url_file) as f:
+            url = f.read().strip()
+        return {"tunnel_url": url}
+    except Exception:
+        return {"tunnel_url": None, "note": "Run get_tunnel_url.sh to update"}
