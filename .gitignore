@@ -26,3 +26,5 @@ out/
 .DS_Store
 *.log
 bun.lock
+data/
+backend/data/

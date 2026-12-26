@@ -6,3 +6,6 @@ python-multipart
 google-generativeai
 boto3
 pydantic
+mcp
+google-genai
+sse-starlette
