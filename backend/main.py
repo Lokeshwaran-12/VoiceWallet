@@ -50,6 +50,10 @@ app.include_router(document_ai.router, prefix="/api", tags=["Document AI"])
 from routes import prism
 app.include_router(prism.router, prefix="/api", tags=["Prism"])
 
+# Phase 8 - Debt Collection Agent: Voice Clone (Content Studio)
+from routes import voice_clone
+app.include_router(voice_clone.router, prefix="/api", tags=["Voice Clone"])
+
 
 @app.get("/")
 def root():
