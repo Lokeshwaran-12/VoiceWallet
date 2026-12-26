@@ -62,6 +62,10 @@ app.include_router(reminder.router, prefix="/api", tags=["Reminders"])
 from routes import cowork
 app.include_router(cowork.router, prefix="/api", tags=["Cowork"])
 
+# Phase 8 - Debt Collection Agent: Voice Agent Calls (Samvaad)
+from routes import samvaad
+app.include_router(samvaad.router, prefix="/api", tags=["Samvaad"])
+
 
 @app.get("/")
 def root():
