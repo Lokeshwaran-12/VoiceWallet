@@ -66,6 +66,10 @@ app.include_router(cowork.router, prefix="/api", tags=["Cowork"])
 from routes import samvaad
 app.include_router(samvaad.router, prefix="/api", tags=["Samvaad"])
 
+# Phase 8 - Debt Collection Agent: Owner Alerts (Phase 5)
+from routes import alerts
+app.include_router(alerts.router, prefix="/api", tags=["Alerts"])
+
 
 @app.get("/")
 def root():
