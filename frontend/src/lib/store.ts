@@ -6,6 +6,18 @@ import type { DraftEntry, Party, TrackItem, Transaction } from "./types";
 
 const KEY = "voicewallet.v1";
 
+// Backend sync helper — fire-and-forget, never blocks UI
+function syncToBackend(path: string, method: string, body?: unknown) {
+  const base = typeof import.meta !== "undefined"
+    ? (import.meta.env?.VITE_API_URL ?? "http://localhost:8000")
+    : "http://localhost:8000";
+  fetch(`${base}${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => {});
+}
+
 export interface LedgerState {
   transactions: Transaction[];
   parties: Party[];
@@ -160,6 +172,7 @@ export function addParty(name: string, phone: string): "added" | "exists" {
     ...(phone.trim() ? { phone: phone.trim() } : {}),
   };
   commit({ ...state, parties: [party, ...state.parties] });
+  syncToBackend("/api/parties", "POST", party);
   return "added";
 }
 
@@ -173,6 +186,7 @@ export function setPartyPhone(id: string, phone: string) {
       return phone.trim() ? { ...rest, phone: phone.trim() } : rest;
     }),
   });
+  syncToBackend(`/api/parties/${id}`, "PUT", { phone: phone.trim() || null });
 }
 
 export function setLanguage(language: string) {
@@ -201,11 +215,13 @@ export function addTrack(item: Omit<TrackItem, "id" | "created_at" | "done">) {
   load();
   const full: TrackItem = { ...item, id: crypto.randomUUID(), created_at: new Date().toISOString(), done: false };
   commit({ ...state, tracks: [full, ...state.tracks] });
+  syncToBackend("/api/track", "POST", full);
 }
 
 export function deleteTrack(id: string) {
   load();
   commit({ ...state, tracks: state.tracks.filter((t) => t.id !== id) });
+  syncToBackend(`/api/track/${id}`, "DELETE");
 }
 
 function ledgerEntry(item: TrackItem, label: string): DraftEntry {
@@ -231,6 +247,7 @@ export function settleTrack(id: string) {
   if (!item || item.done) return;
   saveEntries([ledgerEntry(item, item.title)], state.language);
   commit({ ...state, tracks: state.tracks.map((t) => (t.id === id ? { ...t, done: true } : t)) });
+  syncToBackend(`/api/track/${id}/settle`, "POST");
 }
 
 /** Pays this month's instalment: records the expense and moves the EMI to next month. */
@@ -246,6 +263,7 @@ export function payEmi(id: string) {
       t.id === id ? { ...t, paid, date: nextMonth(t.date), done: t.months > 0 && paid >= t.months } : t,
     ),
   });
+  syncToBackend(`/api/track/${id}/pay-emi`, "POST");
 }
 
 /** Puts money towards a goal; the goal is done once the target is reached. */
@@ -260,4 +278,5 @@ export function addToGoal(id: string, amount: number) {
       return { ...t, paid, done: paid >= t.amount };
     }),
   });
+  syncToBackend(`/api/track/${id}/add-to-goal`, "POST", { amount });
 }

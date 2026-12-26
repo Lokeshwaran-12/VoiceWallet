@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Mic, Share2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
 import { EmptyState } from "@/components/app/TransactionRow";
@@ -11,6 +12,8 @@ import { dailyChart, insights, monthReport } from "@/lib/ledger";
 import { useLedger } from "@/lib/store";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export const Route = createFileRoute("/_workspace/reports")({
   head: () => ({
@@ -30,7 +33,19 @@ function ReportsPage() {
   const { transactions } = useLedger();
   const { open } = useRecorder();
   const reduce = useReducedMotion();
-  const report = monthReport(transactions);
+  const localReport = monthReport(transactions);
+  const [backendInsights, setBackendInsights] = useState<string[] | null>(null);
+
+  // Fetch AI insights from backend (Sarvam 105B via agent)
+  useEffect(() => {
+    if (!transactions.length) return;
+    fetch(`${API_URL}/api/reports/insights`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d?.insights?.length) setBackendInsights(d.insights); })
+      .catch(() => {});
+  }, [transactions.length]);
+
+  const report = localReport;
 
   if (!report) {
     return (
@@ -47,7 +62,8 @@ function ReportsPage() {
     );
   }
 
-  const lines = insights(report);
+  // Use backend AI insights if available, else fall back to local
+  const lines = backendInsights ?? insights(report);
   const chart = dailyChart(transactions);
   const max = Math.max(...chart.map((d) => Math.max(d.income, d.expense)), 1);
   const today = chart.length;
