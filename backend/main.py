@@ -54,6 +54,10 @@ app.include_router(prism.router, prefix="/api", tags=["Prism"])
 from routes import voice_clone
 app.include_router(voice_clone.router, prefix="/api", tags=["Voice Clone"])
 
+# Phase 8 - Debt Collection Agent: Reminder Intelligence
+from routes import reminder
+app.include_router(reminder.router, prefix="/api", tags=["Reminders"])
+
 
 @app.get("/")
 def root():
