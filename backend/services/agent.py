@@ -23,6 +23,7 @@ LANGUAGE_SPEAKERS = {
     "bn-IN": "arnab_bn_conversation",
     "gu-IN": "bhavik_gu_conversation",
     "pa-IN": "anand_pa_conversation",
+    "or-IN": "debasish_or_narration",
 }
 
 AGENT_SYSTEM_PROMPT = """You are VoiceWallet's friendly financial assistant for Indian users.

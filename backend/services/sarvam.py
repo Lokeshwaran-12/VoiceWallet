@@ -18,6 +18,7 @@ LANGUAGE_SPEAKERS = {
     "bn-IN": "arnab_bn_conversation",
     "gu-IN": "bhavik_gu_conversation",
     "pa-IN": "anand_pa_conversation",
+    "or-IN": "debasish_or_narration",
 }
 
 MIME_TYPES = {

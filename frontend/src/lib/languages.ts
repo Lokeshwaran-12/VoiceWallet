@@ -17,6 +17,7 @@ export const LANGUAGES: Language[] = [
   { code: "bn", label: "Bengali", native: "বাংলা", script: "অ", speech: "bn-IN" },
   { code: "gu", label: "Gujarati", native: "ગુજરાતી", script: "અ", speech: "gu-IN" },
   { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ", script: "ਅ", speech: "pa-IN" },
+  { code: "or", label: "Odia", native: "ଓଡ଼ିଆ", script: "ଓ", speech: "or-IN" },
 ];
 
 export const DEFAULT_LANGUAGE = "en";
