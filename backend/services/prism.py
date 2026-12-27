@@ -1,8 +1,16 @@
 import os
 import httpx
 
-SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")\nTOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY\n\nTF_HEADERS = {"api-subscription-key": TOKEN_FACTORY_API_KEY, "Content-Type": "application/json"}
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+TOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY
+
 BASE_URL = "https://api.sarvam.ai"
+
+# Token Factory dedicated key for /v2/systemone (Decisions API)
+TF_HEADERS = {
+    "api-subscription-key": TOKEN_FACTORY_API_KEY,
+    "Content-Type": "application/json",
+}
 
 HEADERS = {
     "api-subscription-key": SARVAM_API_KEY,
