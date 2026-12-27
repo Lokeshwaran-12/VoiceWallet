@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, Check, Mic, Plus, Repeat, Target, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, Mic, Phone, Plus, Repeat, Target, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
@@ -60,6 +62,45 @@ function TrackPage() {
   const hydrated = useHydrated();
   const { open } = useRecorder();
   const [adding, setAdding] = useState<TrackKind | null>(null);
+  const [reminders, setReminders] = useState<{ party_name: string; total_amount: number; max_days_overdue: number; phone: string; transaction_ids: string[] }[]>([]);
+  const [triggeringCall, setTriggeringCall] = useState<string | null>(null);
+  const [cloneReady, setCloneReady] = useState(false);
+
+  useEffect(() => {
+    // Fetch unpaid dues from backend
+    fetch(`${API_URL}/api/reminders/pending`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d?.reminders) setReminders(d.reminders); })
+      .catch(() => {});
+    // Check voice clone status
+    fetch(`${API_URL}/api/voice-clone/status`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d?.ready) setCloneReady(true); })
+      .catch(() => {});
+  }, []);
+
+  const triggerCall = async (partyName: string, phone: string) => {
+    setTriggeringCall(partyName);
+    try {
+      const res = await fetch(`${API_URL}/api/reminder/trigger`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ party_name: partyName, phone }),
+      });
+      const data = await res.json();
+      if (data.status === "initiated" || data.call_id) {
+        toast.success(`Calling ${partyName}…`);
+      } else if (data.status === "setup_required") {
+        toast.error("Voice Agent not fully configured yet.");
+      } else {
+        toast.error(data.message || "Call could not be placed.");
+      }
+    } catch {
+      toast.error("Could not reach backend.");
+    } finally {
+      setTriggeringCall(null);
+    }
+  };
 
   const live = tracks.filter((t) => !t.done);
   const dues = live.filter((t) => t.kind === "due").sort((a, b) => a.date.localeCompare(b.date));
@@ -398,6 +439,38 @@ function TrackPage() {
                 );
               })}
             </AnimatePresence>
+          </ul>
+        </Section>
+      )}
+
+      {/* Payment Reminders — Voice Agent section */}
+      {reminders.length > 0 && (
+        <Section title="Payment Reminders" hint={`${reminders.length} customers owe you money · ${cloneReady ? "Your voice clone is active" : "Set up voice clone to call in your voice"}`}>
+          <ul className={cn(card, "divide-y divide-border")}>
+            {reminders.map((r) => (
+              <li key={r.party_name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4">
+                <div>
+                  <p className="font-semibold">{r.party_name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {inr(r.total_amount)} · {r.max_days_overdue} days overdue · {r.phone}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!!triggeringCall}
+                  onClick={() => triggerCall(r.party_name, r.phone)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors",
+                    triggeringCall === r.party_name
+                      ? "bg-muted text-muted-foreground"
+                      : "bg-primary text-primary-foreground hover:bg-primary/90"
+                  )}
+                >
+                  <Phone className="h-4 w-4" />
+                  {triggeringCall === r.party_name ? "Calling…" : "Call Now"}
+                </button>
+              </li>
+            ))}
           </ul>
         </Section>
       )}
