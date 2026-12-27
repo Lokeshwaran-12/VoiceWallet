@@ -1,7 +1,7 @@
 import os
 import httpx
 
-SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")\nTOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY\n\nTF_HEADERS = {"api-subscription-key": TOKEN_FACTORY_API_KEY, "Content-Type": "application/json"}
 BASE_URL = "https://api.sarvam.ai"
 
 HEADERS = {
@@ -22,8 +22,8 @@ async def classify_transactions(transcript: str) -> dict:
     """
     async with httpx.AsyncClient(timeout=15) as client:
         response = await client.post(
-            f"{BASE_URL}/v2/systemone",
-            headers=HEADERS,
+            f"{BASE_URL}/v2/systemone",  # Token Factory Decisions API
+            headers=TF_HEADERS,  # Token Factory dedicated key
             json={
                 "model": "sarvam-prism",
                 "state": f"Transaction voice transcript: {transcript}",
@@ -80,8 +80,8 @@ async def validate_transaction(item: dict) -> dict:
 
     async with httpx.AsyncClient(timeout=15) as client:
         response = await client.post(
-            f"{BASE_URL}/v2/systemone",
-            headers=HEADERS,
+            f"{BASE_URL}/v2/systemone",  # Token Factory Decisions API
+            headers=TF_HEADERS,  # Token Factory dedicated key
             json={
                 "model": "sarvam-prism",
                 "state": state,
@@ -173,8 +173,8 @@ async def score_financial_health(transactions: list) -> dict:
 
     async with httpx.AsyncClient(timeout=15) as client:
         response = await client.post(
-            f"{BASE_URL}/v2/systemone",
-            headers=HEADERS,
+            f"{BASE_URL}/v2/systemone",  # Token Factory Decisions API
+            headers=TF_HEADERS,  # Token Factory dedicated key
             json={
                 "model": "sarvam-prism",
                 "state": state,

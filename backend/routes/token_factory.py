@@ -19,6 +19,7 @@ import os
 router = APIRouter()
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+TOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY
 
 
 class ChatRequest(BaseModel):
@@ -39,7 +40,7 @@ async def token_factory_chat(req: ChatRequest):
         response = await client.post(
             "https://api.sarvam.ai/v2/chat/completions",
             headers={
-                "api-subscription-key": SARVAM_API_KEY,
+                "api-subscription-key": TOKEN_FACTORY_API_KEY,  # Dedicated Token Factory key
                 "Content-Type": "application/json",
             },
             json={

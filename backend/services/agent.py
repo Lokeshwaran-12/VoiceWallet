@@ -5,7 +5,15 @@ import base64
 from datetime import datetime, timedelta
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+# Token Factory has its own dedicated API key (tracked separately in TF dashboard)
+TOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY
 BASE_URL = "https://api.sarvam.ai"
+
+# Token Factory headers — uses dedicated TF key for /v2/ endpoints
+TF_HEADERS = {
+    "api-subscription-key": TOKEN_FACTORY_API_KEY,
+    "Content-Type": "application/json",
+}
 
 HEADERS = {
     "api-subscription-key": SARVAM_API_KEY,
@@ -123,7 +131,7 @@ async def _ask_token_factory(prompt: str, language_code: str) -> str:
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(
             f"{BASE_URL}/v2/chat/completions",
-            headers=HEADERS,
+            headers=TF_HEADERS,  # Token Factory /v2/chat/completions
             json={
                 "model": "sarvam-105b-conversations",
                 "messages": [

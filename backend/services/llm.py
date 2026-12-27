@@ -11,6 +11,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = "gemini-2.5-flash"
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
+TOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY
 SARVAM_FALLBACK_MODEL = "sarvam-105b-conversations"
 
 EXTRACT_PROMPT = """Extract all transactions from this Indian language text.
@@ -135,9 +136,9 @@ def _call_gemini(transcript: str) -> list:
 async def _call_sarvam_fallback(transcript: str) -> list:
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(
-            "https://api.sarvam.ai/v2/chat/completions",
+            "https://api.sarvam.ai/v2/chat/completions",  # Token Factory
             headers={
-                "api-subscription-key": SARVAM_API_KEY,
+                "api-subscription-key": TOKEN_FACTORY_API_KEY,  # Token Factory dedicated key
                 "Content-Type": "application/json",
             },
             json={
