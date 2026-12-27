@@ -42,6 +42,8 @@ async function extractFromBackend(transcript: string, language_code: string): Pr
     status: "paid" as const,
     original_text: String(item.original_text ?? transcript),
     date: item.date_hint ? resolveDateHint(String(item.date_hint)) : undefined,
+    // plan field routes to Track tab: emi | due | goal | undefined
+    plan: item.plan ? (item.plan as "emi" | "due" | "goal") : undefined,
   }));
 }
 

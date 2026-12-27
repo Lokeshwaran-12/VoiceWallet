@@ -15,7 +15,7 @@ SARVAM_FALLBACK_MODEL = "sarvam-105b-conversations"
 
 EXTRACT_PROMPT = """Extract all transactions from this Indian language text.
 Return ONLY a JSON array (not an object). Each item must have these exact fields:
-type (expense or income), item, amount, category, payment_method, party, original_text, date_hint
+type (expense or income), item, amount, category, payment_method, party, original_text, date_hint, plan
 
 Rules:
 - "X ne diya" or "X paid" or "X se mila" → income, party = X
@@ -23,6 +23,11 @@ Rules:
 - Default payment_method is Cash
 - Return array even if only one transaction
 - category must be one of: Sales, Stock, Food, Transport, Rent, Utilities, Wages, Shopping, Bills, Entertainment, Salary, Vehicle, Family, Other
+- plan field: set ONLY for future obligations (goes to Track tab, not ledger):
+  * "emi" if monthly loan/EMI ("EMI every month", "monthly installment", "loan payment on Nth")
+  * "due" if one-time future payment ("will pay on Dec 31", "need to pay next week")
+  * "goal" if savings target ("saving for bike by June", "want to save 50000")
+  * null for all regular past/present transactions
 - For date_hint: extract any date reference from text. Use these exact values:
   * "today" if today / aaj / innaiku / inru
   * "yesterday" if yesterday / kal / nettru / nethe
