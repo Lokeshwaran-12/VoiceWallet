@@ -16,12 +16,14 @@ from services.cowork import build_call_script
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
 SAMVAAD_AGENT_ID = os.getenv("SAMVAAD_AGENT_ID", "")
+SAMVAAD_API_KEY = os.getenv("SAMVAAD_API_KEY", "")       # From Voice Agents → Deploy with code → Generate API key
+SAMVAAD_ORG_ID = os.getenv("SAMVAAD_ORG_ID", "")         # From workspace URL
+SAMVAAD_WORKSPACE_ID = os.getenv("SAMVAAD_WORKSPACE_ID", "")
+SAMVAAD_CONNECTION_ID = os.getenv("SAMVAAD_CONNECTION_ID", "")   # Phone number connection
+SAMVAAD_FROM_NUMBER = os.getenv("SAMVAAD_FROM_NUMBER", "")       # Agent phone number
 
-BASE_URL = "https://api.sarvam.ai"
-HEADERS = {
-    "api-subscription-key": SARVAM_API_KEY,
-    "Content-Type": "application/json",
-}
+# Correct Samvaad outbound API endpoint
+SAMVAAD_BASE_URL = "https://apps.sarvam.ai"
 
 LANG_NORMALIZE = {
     "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN",
@@ -62,41 +64,54 @@ async def trigger_outbound_call(
     Returns: { call_id, status, message }
     """
     if not SAMVAAD_AGENT_ID:
-        raise Exception(
-            "SAMVAAD_AGENT_ID not configured. "
-            "Create an agent at https://indus.sarvam.ai/agents and add to .env"
-        )
+        raise Exception("SAMVAAD_AGENT_ID not configured. Add to .env")
+    if not SAMVAAD_API_KEY:
+        raise Exception("SAMVAAD_API_KEY not configured. Generate from Voice Agents → Deploy with code")
+    if not SAMVAAD_ORG_ID or not SAMVAAD_WORKSPACE_ID:
+        raise Exception("SAMVAAD_ORG_ID and SAMVAAD_WORKSPACE_ID required. Check workspace URL")
+    if not SAMVAAD_CONNECTION_ID:
+        raise Exception("SAMVAAD_CONNECTION_ID required. Set up a phone connection in Voice Agents")
 
     language = LANG_NORMALIZE.get(language, language)
     clone = load_clone()
 
-    # Build variables to pass to the Samvaad agent
-    variables = {
-        "party_name": party_name,
-        "amount": str(int(total_amount)),
-        "items_summary": items_summary,
-        "language": language,
-        "transaction_ids": ",".join(transaction_ids or []),
+    endpoint = f"{SAMVAAD_BASE_URL}/api/outbounds/v1/orgs/{SAMVAAD_ORG_ID}/workspaces/{SAMVAAD_WORKSPACE_ID}/outbounds"
+
+    payload = {
+        "app_config": {
+            "app_id": SAMVAAD_AGENT_ID,
+            "app_type": "agent",
+            "connection_config": {
+                "connection_id": SAMVAAD_CONNECTION_ID,
+                "agent_phone_number": SAMVAAD_FROM_NUMBER,
+            },
+            "agent_variables": {
+                "party_name": party_name,
+                "amount": str(int(total_amount)),
+                "items_summary": items_summary,
+                "language": language,
+                "transaction_ids": ",".join(transaction_ids or []),
+                # Pass voice_id if clone exists (Content Studio)
+                **({"voice_id": clone["voice_id"]} if clone else {}),
+            },
+        },
+        "user_config": {
+            "user_phone_number": phone_number,
+        },
+        "webhook_config": {
+            "url": f"https://fed-announced-servers-guards.trycloudflare.com/api/reminder/samvaad-webhook",
+            "metadata": {
+                "party_name": party_name,
+                "transaction_ids": ",".join(transaction_ids or []),
+            },
+        },
     }
 
-    # Samvaad outbound call API
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.post(
-            f"{BASE_URL}/v1/calls",
-            headers=HEADERS,
-            json={
-                "agent_id": SAMVAAD_AGENT_ID,
-                "phone_number": phone_number,
-                "variables": variables,
-                # Use cloned voice if available
-                **({"voice_id": clone["voice_id"]} if clone else {}),
-                "language": language,
-                "metadata": {
-                    "party_name": party_name,
-                    "amount": total_amount,
-                    "transaction_ids": transaction_ids or [],
-                },
-            },
+            endpoint,
+            headers={"X-API-Key": SAMVAAD_API_KEY, "Content-Type": "application/json"},
+            json=payload,
         )
 
         if not response.is_success:
