@@ -50,6 +50,10 @@ app.include_router(document_ai.router, prefix="/api", tags=["Document AI"])
 from routes import prism
 app.include_router(prism.router, prefix="/api", tags=["Prism"])
 
+# Token Factory — explicit endpoint (chat completions + decisions)
+from routes import token_factory
+app.include_router(token_factory.router, prefix="/api", tags=["Token Factory"])
+
 # Track — Due payments, EMI, Savings Goals
 from routes import track
 app.include_router(track.router, prefix="/api", tags=["Track"])

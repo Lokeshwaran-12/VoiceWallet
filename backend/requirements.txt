@@ -9,3 +9,4 @@ pydantic
 mcp
 google-genai
 sse-starlette
+sarvamai
