@@ -33,6 +33,14 @@ export const Route = createFileRoute("/_workspace/track")({
     ],
   }),
   component: TrackPage,
+  errorComponent: ({ error }) => (
+    <div style={{ padding: 32, fontFamily: "monospace", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+      <h2 style={{ color: "red", marginBottom: 16 }}>Track page error:</h2>
+      <pre style={{ background: "#fee", padding: 16, borderRadius: 8, fontSize: 13 }}>
+        {error instanceof Error ? `${error.name}: ${error.message}\n\n${error.stack}` : String(error)}
+      </pre>
+    </div>
+  ),
 });
 
 const SPAN = 30;
