@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, Check, Mic, Phone, Plus, Repeat, Target, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
-import { toast } from "sonner";
 import { PageHeading } from "@/components/app/AppShell";
 import { useRecorder } from "@/components/app/recorder";
 import { EmptyState } from "@/components/app/TransactionRow";
