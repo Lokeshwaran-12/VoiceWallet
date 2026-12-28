@@ -11,6 +11,7 @@ function fromKey(key: string): Date {
 
 /** Whole days from today to a YYYY-MM-DD day; negative when it has passed. */
 export function daysUntil(date: string, now = new Date()): number {
+  if (!date || typeof date !== "string" || !date.includes("-")) return 0;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((fromKey(date).getTime() - today.getTime()) / DAY_MS);
 }
@@ -68,7 +69,7 @@ export interface RoadStop {
 /** Open items that fall inside the next `span` days, soonest first. */
 export function road(items: TrackItem[], now = new Date(), span = 30): RoadStop[] {
   return items
-    .filter((i) => !i.done)
+    .filter((i) => !i.done && i.date && typeof i.date === "string")
     .map((item) => ({ item, days: daysUntil(item.date, now) }))
     .filter((s) => s.days <= span)
     .sort((a, b) => a.days - b.days)
