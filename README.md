@@ -4,7 +4,6 @@
 &nbsp;
 <img src="https://img.shields.io/badge/Track-Save_More_Money-22c55e?style=for-the-badge" alt="Track" />
 &nbsp;
-<img src="https://img.shields.io/badge/Solo-Lokeshwaran_S-6366f1?style=for-the-badge" alt="Solo" />
 
 <br/><br/>
 
