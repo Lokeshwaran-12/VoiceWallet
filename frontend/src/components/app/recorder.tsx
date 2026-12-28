@@ -41,7 +41,7 @@ async function extractFromBackend(transcript: string, language_code: string): Pr
     party: String(item.party ?? ""),
     status: "paid" as const,
     original_text: String(item.original_text ?? transcript),
-    date: item.date_hint ? resolveDateHint(String(item.date_hint)) : undefined,
+    date: resolveDateHint(item.date_hint ? String(item.date_hint) : "today"),
     // plan field routes to Track tab: emi | due | goal | undefined
     plan: item.plan ? (item.plan as "emi" | "due" | "goal") : undefined,
   }));

@@ -4,6 +4,7 @@ import type { DraftEntry, TrackItem } from "./types";
 const DAY_MS = 86_400_000;
 
 function fromKey(key: string): Date {
+  if (!key || typeof key !== "string") return new Date();
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 }
@@ -98,7 +99,7 @@ export function planToTrack(entry: DraftEntry, id: string, createdAt: string): T
     amount: Number(entry.amount),
     direction: entry.type === "income" && kind === "due" ? "receive" : "pay",
     party: party || null,
-    date: entry.date,
+    date: entry.date || dayKey(new Date()),
     months: 0,
     paid: 0,
     done: false,
