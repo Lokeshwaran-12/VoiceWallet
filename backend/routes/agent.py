@@ -14,6 +14,7 @@ class AskRequest(BaseModel):
     transactions: list
     language_code: str = "hi-IN"
     conversation_history: Optional[list] = None
+    tracks: Optional[list] = None
 
 
 @router.post("/agent/ask")
@@ -25,6 +26,7 @@ async def ask(req: AskRequest):
             req.transactions,
             req.language_code,
             req.conversation_history,
+            req.tracks,
         )
         return result
     except Exception as e:
@@ -38,6 +40,7 @@ async def ask_voice(
     transactions: str = Form(...),
     language_code: str = Form("unknown"),
     conversation_history: str = Form("[]"),
+    tracks: str = Form("[]"),
 ):
     """Ask a question by voice — Dictate → 105B → Mayura → Bulbul"""
     try:
@@ -52,7 +55,8 @@ async def ask_voice(
 
         txns = json.loads(transactions)
         history = json.loads(conversation_history)
-        result = await ask_agent(question, txns, detected_lang, history)
+        track_items = json.loads(tracks)
+        result = await ask_agent(question, txns, detected_lang, history, track_items)
         result["question"] = question
         result["detected_language"] = detected_lang
         return result

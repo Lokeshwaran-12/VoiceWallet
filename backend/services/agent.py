@@ -63,13 +63,23 @@ VoiceWallet is a voice-first expense tracker that works in 10 Indian languages (
 
 ## RULES
 - Keep answers SHORT (2-3 sentences max)
-- Use ₹ symbol for amounts
+- Use ₹ symbol for amounts, format with commas (₹1,300 not ₹1.300)
 - Respond in the SAME language as the question (Tamil → Tamil, Hindi → Hindi, etc.)
 - Be conversational and warm — like a helpful friend who knows finance
 - If data is not available, encourage the user to record entries
 - Round amounts to nearest rupee
 - Never make up numbers — only use the transaction data provided
 - If asked about a feature, explain how to use it step by step
+
+## CATEGORY FILTERING — CRITICAL
+When a user asks about a SPECIFIC category (rent, food, transport, etc.):
+- ONLY sum transactions whose category field EXACTLY matches what was asked
+- "Rent" means category=Rent ONLY — do NOT include Food, Entertainment, Transfer, or any other category
+- "Food" means category=Food ONLY — do NOT include Entertainment, Transfer, Rent, or anything else
+- If a transaction does not belong to the requested category, EXCLUDE it completely — do not mention it
+- Double-check your sum: add only the matching rows, nothing else
+- If asked for two categories separately AND combined, calculate each independently first, then add them
+- Never mix categories even if the amounts seem related
 """
 
 def build_context(transactions: list) -> str:
@@ -78,8 +88,6 @@ def build_context(transactions: list) -> str:
 
     today = datetime.now().date()
     yesterday = today - timedelta(days=1)
-    week_ago = today - timedelta(days=7)
-    month_start = today.replace(day=1)
 
     lines = []
     for t in transactions:
@@ -95,6 +103,60 @@ def build_context(transactions: list) -> str:
     return "\n".join(lines) if lines else "No valid transactions found."
 
 
+def build_tracks_context(tracks: list) -> str:
+    if not tracks:
+        return ""
+
+    today = datetime.now().date()
+    lines = []
+    for t in tracks:
+        try:
+            if t.get("done"):
+                continue
+            kind = t.get("kind", "due")
+            title = t.get("title", "")
+            amount = t.get("amount", 0)
+            paid = t.get("paid", 0)
+            party = t.get("party") or "none"
+            date_str = t.get("date", "")
+            direction = t.get("direction", "pay")
+
+            due_label = ""
+            if date_str:
+                try:
+                    due = datetime.strptime(date_str, "%Y-%m-%d").date()
+                    diff = (due - today).days
+                    if diff < 0:
+                        due_label = f"OVERDUE by {-diff} days"
+                    elif diff == 0:
+                        due_label = "due TODAY"
+                    else:
+                        due_label = f"due in {diff} days ({date_str})"
+                except Exception:
+                    due_label = date_str
+
+            if kind == "emi":
+                months = t.get("months", 0)
+                remaining = max(0, months - paid) if months else "?"
+                lines.append(
+                    f"EMI | {title} | ₹{amount}/month | {remaining} instalments left | {due_label} | party:{party}"
+                )
+            elif kind == "goal":
+                remaining_amt = max(0, amount - paid)
+                lines.append(
+                    f"SAVINGS GOAL | {title} | target ₹{amount} | saved ₹{paid} | still need ₹{remaining_amt} | {due_label}"
+                )
+            else:
+                action = "to COLLECT from" if direction == "receive" else "to PAY to"
+                lines.append(
+                    f"DUE PAYMENT | {title} | ₹{amount} | {action} {party} | {due_label}"
+                )
+        except Exception:
+            continue
+
+    return "\n".join(lines)
+
+
 LANG_NORMALIZE = {
     "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN",
     "ml": "ml-IN", "kn": "kn-IN", "en": "en-IN",
@@ -106,9 +168,11 @@ async def ask_agent(
     transactions: list,
     language_code: str = "hi-IN",
     conversation_history: list | None = None,
+    tracks: list | None = None,
 ) -> dict:
     language_code = LANG_NORMALIZE.get(language_code, language_code)
     context = build_context(transactions)
+    tracks_context = build_tracks_context(tracks or [])
     today_str = datetime.now().strftime("%d %B %Y")
 
     # Build conversation context from previous Q&A
@@ -120,10 +184,12 @@ async def ask_agent(
             for qa in past
         )
 
+    tracks_section = f"\n\nUpcoming obligations (EMIs, dues, savings goals):\n{tracks_context}" if tracks_context else ""
+
     prompt = f"""Today is {today_str}.
 
 Transaction history (format: date | type | item | amount | category | payment | party):
-{context}{convo_context}
+{context}{tracks_section}{convo_context}
 
 User question: {question}"""
 
