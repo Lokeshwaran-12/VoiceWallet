@@ -4,6 +4,7 @@
 &nbsp;
 <img src="https://img.shields.io/badge/Track-Save_More_Money-22c55e?style=for-the-badge" alt="Track" />
 &nbsp;
+<img src="https://img.shields.io/badge/Solo-Lokeshwaran_S-6366f1?style=for-the-badge" alt="Solo" />
 
 <br/><br/>
 
@@ -30,10 +31,6 @@
 ## One sentence in. The day is done.
 
 <img src="docs/screen-demo.png" alt="VoiceWallet phone demo — one sentence spoken becomes three clean expense entries" width="860" />
-
-<br/><br/>
-
-<img src="docs/screen-walletai.png" alt="wallet.ai — ask your money anything in Tamil, Hindi or any Indian language" width="860" />
 
 </div>
 
