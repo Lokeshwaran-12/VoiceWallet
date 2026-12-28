@@ -35,22 +35,42 @@ export const Route = createFileRoute("/")({
 const PILLARS = [
   {
     title: "Voice-first entry",
-    body: "Say it the way you would tell a friend. One sentence can hold your chai, your rent and your salary, or a whole day of sales.",
+    body: "Say it the way you would tell a friend. One sentence can hold your chai, your rent and your salary, or a whole day of sales — in Tamil, Hindi, Telugu or any Indian language.",
     so: "So tracking takes seconds, not a spreadsheet.",
   },
   {
-    title: "People that add up",
-    body: "Mention a friend, landlord, customer or supplier by name and their balance updates on its own.",
-    so: "So you always know who owes you, and who you owe.",
+    title: "EMI & loan tracker",
+    body: "Say \"bike loan 4200 every month on 10th\" and VoiceWallet creates a countdown. Each month, one tap marks it paid and moves to the next due date automatically.",
+    so: "So your loans never sneak up on you.",
+  },
+  {
+    title: "Payment reminders",
+    body: "Mark a customer as unpaid and the AI calls them automatically — in your own cloned voice — asking when they will settle. It logs the answer and schedules a follow-up.",
+    so: "So you collect what you are owed without the awkward call.",
+  },
+  {
+    title: "wallet.ai answers",
+    body: "Ask anything: \"இந்த மாதம் food எவ்வளவு?\" or \"Who owes me money?\" The AI reads your data and speaks the answer back in your language.",
+    so: "So your money speaks your language.",
+  },
+  {
+    title: "Receipt scanner",
+    body: "Click a photo of any bill, invoice or receipt. Sarvam Document AI reads every item and amount. You confirm, it saves.",
+    so: "So no bill goes untracked.",
   },
   {
     title: "A month you can read",
-    body: "What came in, what went out and what you kept, in plain words, with your biggest spend called out.",
+    body: "What came in, what went out, your health score out of 10, and your biggest spend called out — in plain words, every month.",
     so: "So you can see where to save, without the maths.",
   },
   {
+    title: "Savings goals",
+    body: "Say \"saving 50,000 for a bike by June\" and Track shows your progress. Add to it whenever you can — the bar fills up as you go.",
+    so: "So your goals stay visible, not forgotten.",
+  },
+  {
     title: "You confirm every entry",
-    body: "Nothing is saved until you have seen it. Fix an amount or a name before it lands.",
+    body: "Nothing is saved until you have seen it. Fix an amount, a date or a name before it lands — including entries from yesterday or last week.",
     so: "So the record is yours, not a guess.",
   },
 ];
@@ -223,7 +243,7 @@ function Landing() {
 
         <section id="product" className="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
           <Reveal>
-            <h2 className="display max-w-3xl text-5xl sm:text-7xl">Track every rupee, at home or at work</h2>
+            <h2 className="display max-w-3xl text-5xl sm:text-7xl">Everything your money needs, in your language</h2>
           </Reveal>
           <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
             {PILLARS.map((p, i) => (

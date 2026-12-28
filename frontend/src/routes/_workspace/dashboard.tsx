@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Camera, Mic, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, Camera, Mic, Phone, Repeat, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -54,6 +54,8 @@ function Dashboard() {
   const { scan, ask } = useTools();
   const [mode, setMode] = useState<"record" | "scan">("record");
   const [prismHealth, setPrismHealth] = useState<{ score: number; label: string; note: string; tone: HealthTone } | null>(null);
+  const [upcomingEmi, setUpcomingEmi] = useState<{ title: string; amount: number; date: string; days: number }[]>([]);
+  const [pendingReminders, setPendingReminders] = useState<{ party_name: string; total_amount: number; max_days_overdue: number }[]>([]);
   const scanning = mode === "scan";
   const today = todayTransactions(transactions);
   const { received, paid, net } = totals(today);
@@ -92,6 +94,32 @@ function Dashboard() {
   const dateLabel = hydrated
     ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
     : "Today";
+
+  // Fetch upcoming EMIs and payment reminders
+  useEffect(() => {
+    if (!hydrated) return;
+    // Get upcoming EMIs from track data
+    const { tracks } = (() => { try { const s = localStorage.getItem("voicewallet.v1"); return s ? JSON.parse(s) : { tracks: [] }; } catch { return { tracks: [] }; } })();
+    if (Array.isArray(tracks)) {
+      const now = new Date();
+      const upcoming = tracks
+        .filter((t: any) => t.kind === "emi" && !t.done && t.date)
+        .map((t: any) => {
+          const d = new Date(t.date);
+          const days = Math.round((d.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+          return { title: t.title, amount: t.amount, date: t.date, days };
+        })
+        .filter((t: any) => t.days <= 10)
+        .sort((a: any, b: any) => a.days - b.days)
+        .slice(0, 3);
+      setUpcomingEmi(upcoming);
+    }
+    // Get payment reminders from backend
+    fetch(`${API_URL}/api/reminders/pending`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d?.reminders) setPendingReminders(d.reminders.slice(0, 3)); })
+      .catch(() => {});
+  }, [hydrated]);
 
   const loadSample = () => {
     const sample = buildSample();
@@ -343,6 +371,61 @@ function Dashboard() {
           </section>
         </Reveal>
       </div>
+
+      {/* EMI & Payment Reminder KPIs */}
+      {(upcomingEmi.length > 0 || pendingReminders.length > 0) && (
+        <Reveal delay={0.1} className="mt-8">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {/* Upcoming EMIs */}
+            {upcomingEmi.map((emi) => (
+              <motion.div
+                key={emi.title}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lavender text-navy">
+                  <Repeat className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{emi.title}</p>
+                  <p className="text-sm text-muted-foreground">
+                    ₹{emi.amount.toLocaleString("en-IN")} ·{" "}
+                    <span className={emi.days <= 3 ? "font-semibold text-expense" : "text-muted-foreground"}>
+                      {emi.days === 0 ? "Due today" : emi.days < 0 ? `${-emi.days}d overdue` : `in ${emi.days}d`}
+                    </span>
+                  </p>
+                </div>
+                <Link to="/track" className="shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground">
+                  View →
+                </Link>
+              </motion.div>
+            ))}
+            {/* Payment Reminders */}
+            {pendingReminders.map((r) => (
+              <motion.div
+                key={r.party_name}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-expense-soft text-expense">
+                  <AlertCircle className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{r.party_name} owes you</p>
+                  <p className="text-sm text-muted-foreground">
+                    ₹{r.total_amount.toLocaleString("en-IN")} · {r.max_days_overdue}d overdue
+                  </p>
+                </div>
+                <Link to="/track" className="shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground">
+                  <Phone className="h-4 w-4" />
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        </Reveal>
+      )}
 
       <Reveal delay={0.12} className="mt-10">
         <div className="mb-3 flex items-center justify-between">
