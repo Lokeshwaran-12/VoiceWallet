@@ -1,326 +1,404 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ArrowUp, Mic, Sparkles, Square, Volume2, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp, Sparkles, Volume2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { VoiceOrb } from "@/components/app/VoiceOrb";
 import { Input } from "@/components/ui/input";
-import { exampleQuestions } from "@/lib/assistant";
+import { ask, serverReady } from "@/lib/api";
+import { answer, detectIntent, exampleQuestions, type Intent } from "@/lib/assistant";
 import { getLanguage } from "@/lib/languages";
+import { speak } from "@/lib/speech";
 import { useLedger } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { useVoiceCapture } from "@/lib/voice";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+export interface Origin {
+  x: number;
+  y: number;
+}
 
 interface Exchange {
   id: number;
   question: string;
   reply: string;
   audio?: string;
+  /** Answered from the entries here, because the server could not be reached. */
+  local: boolean;
+}
+
+interface ServerAnswer {
+  question?: string;
+  answer?: string;
+  audio?: string | null;
 }
 
 /** wallet.ai: a full-screen voice layer over the app that answers money questions by voice and text. */
-export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { transactions, language } = useLedger();
+export function WalletAI({
+  open,
+  origin,
+  onOpenChange,
+}: {
+  open: boolean;
+  origin: Origin;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const reduce = useReducedMotion();
+  const at = `${Math.round(origin.x)}px ${Math.round(origin.y)}px`;
+  const hidden = reduce ? { opacity: 0 } : { clipPath: `circle(0px at ${at})`, opacity: 1 };
+  const shown = reduce ? { opacity: 1 } : { clipPath: `circle(150vmax at ${at})`, opacity: 1 };
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <AnimatePresence>
+        {open && (
+          <DialogPrimitive.Portal forceMount>
+            <DialogPrimitive.Content forceMount asChild>
+              <motion.div
+                initial={hidden}
+                animate={shown}
+                exit={hidden}
+                transition={{ duration: reduce ? 0.15 : 0.6, ease: [0.5, 0, 0.15, 1] }}
+                className="voice-veil fixed inset-0 z-50 overflow-y-auto outline-hidden"
+              >
+                <Assistant />
+              </motion.div>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        )}
+      </AnimatePresence>
+    </DialogPrimitive.Root>
+  );
+}
+
+function Assistant() {
+  const { transactions, tracks, language } = useLedger();
   const lang = getLanguage(language);
   const [history, setHistory] = useState<Exchange[]>([]);
-  const [listening, setListening] = useState(false);
-  const [processing, setProcessing] = useState(false);
-  const [live, setLive] = useState("");
+  const [thinking, setThinking] = useState(false);
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
-  const mediaRecorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  // Show only last 2 Q&As
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const alive = useRef(true);
   const latest = history[history.length - 1];
-  const earlier = history.slice(-2, -1).reverse();
+  const earlier = history[history.length - 2];
 
   useEffect(() => {
-    if (open) return;
-    mediaRecorder.current?.stop();
-    mediaRecorder.current = null;
-    setListening(false);
-    setLive("");
-    setNote("");
-    setProcessing(false);
-  }, [open]);
+    alive.current = true;
+    void serverReady().then((up) => alive.current && setConnected(up));
+    return () => {
+      alive.current = false;
+      player.current?.pause();
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
 
-  const playAudio = (base64: string) => {
-    try {
-      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-      const blob = new Blob([bytes], { type: "audio/mpeg" });
-      new Audio(URL.createObjectURL(blob)).play().catch(() => {});
-    } catch {}
+  const play = (x: Pick<Exchange, "audio" | "reply">) => {
+    player.current?.pause();
+    if (!x.audio) {
+      speak(x.reply);
+      return;
+    }
+    const audio = new Audio(`data:audio/wav;base64,${x.audio}`);
+    player.current = audio;
+    audio.play().catch(() => setNote("Tap the speaker to hear the answer."));
   };
 
-  const askBackend = async (question: string, detectedLang: string) => {
+  const add = (x: Omit<Exchange, "id">) => {
+    if (!alive.current) return;
+    setHistory((list) => [...list, { ...x, id: list.length + 1 }]);
+    play(x);
+  };
+
+  const past = () => history.slice(-4).map((h) => ({ question: h.question, answer: h.reply }));
+
+  const fallback = (question: string, intent?: Intent) =>
+    add({ question, reply: answer(intent ?? detectIntent(question), transactions, new Date(), tracks), local: true });
+
+  const send = async (question: string, intent?: Intent) => {
     const text = question.trim();
-    if (!text) return;
-    setProcessing(true);
+    if (!text || thinking) return;
+    voice.cancel();
     setNote("");
+    setThinking(true);
     try {
-      const res = await fetch(`${API_URL}/api/agent/ask`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: text,
-          transactions,
-          language_code: detectedLang,
-          conversation_history: history.slice(-4).map(h => ({ question: h.question, answer: h.reply })),
-        }),
+      const data = await ask<ServerAnswer>("ask", {
+        question: text,
+        transactions,
+        tracks,
+        language_code: lang.speech,
+        conversation_history: past(),
       });
-      if (!res.ok) throw new Error("Agent error");
-      const data = await res.json();
-      const reply = data.answer ?? "Sorry, I couldn't answer that.";
-      setHistory((list) => [...list, { id: list.length + 1, question: text, reply }]);
-      if (data.audio) playAudio(data.audio);
+      if (!data.answer) throw new Error("No answer");
+      add({
+        question: text,
+        reply: data.answer,
+        local: false,
+        ...(data.audio ? { audio: data.audio } : {}),
+      });
     } catch {
-      setNote("Couldn't reach wallet.ai. Check your connection.");
+      fallback(text, intent);
     } finally {
-      setProcessing(false);
+      if (alive.current) setThinking(false);
     }
   };
 
-  const stop = () => {
-    mediaRecorder.current?.stop();
-    mediaRecorder.current?.stream.getTracks().forEach((t) => t.stop());
-  };
+  const voice = useVoiceCapture(lang.speech, {
+    onText: (text) => void send(text),
+    onError: setNote,
+    onAudio: async (blob) => {
+      setThinking(true);
+      try {
+        const form = new FormData();
+        form.append("file", blob, blob.type.includes("mp4") ? "question.mp4" : "question.webm");
+        form.append("transactions", JSON.stringify(transactions));
+        form.append("tracks", JSON.stringify(tracks));
+        form.append("language_code", lang.speech);
+        form.append("conversation_history", JSON.stringify(past()));
+        const data = await ask<ServerAnswer>("ask-voice", form);
+        if (!data.answer) throw new Error("No answer");
+        add({
+          question: data.question || "Your question",
+          reply: data.answer,
+          local: false,
+          ...(data.audio ? { audio: data.audio } : {}),
+        });
+      } catch {
+        if (alive.current)
+          setNote("wallet.ai couldn't answer that. Try again, or type your question.");
+      } finally {
+        if (alive.current) setThinking(false);
+      }
+    },
+  });
 
-  const start = async () => {
+  const start = () => {
+    player.current?.pause();
+    window.speechSynthesis?.cancel();
     setNote("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-      chunks.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
-      recorder.onstop = async () => {
-        setListening(false);
-        setLive("");
-        setProcessing(true);
-        try {
-          const blob = new Blob(chunks.current, { type: "audio/webm" });
-          const form = new FormData();
-          form.append("file", blob, "question.webm");
-          form.append("transactions", JSON.stringify(transactions));
-          form.append("language_code", lang.speech);
-          form.append("conversation_history", JSON.stringify(history.slice(-4).map(h => ({ question: h.question, answer: h.reply }))));
-          const res = await fetch(`${API_URL}/api/agent/ask-voice`, { method: "POST", body: form });
-          if (!res.ok) throw new Error("Agent error");
-          const data = await res.json();
-          const reply = data.answer ?? "Sorry, I couldn't answer that.";
-          setHistory((list) => [...list, { id: list.length + 1, question: data.question ?? "…", reply }]);
-          if (data.audio) playAudio(data.audio);
-        } catch {
-          setNote("Couldn't reach wallet.ai. Check your connection.");
-        } finally {
-          setProcessing(false);
-        }
-      };
-      recorder.start();
-      mediaRecorder.current = recorder;
-      setListening(true);
-    } catch {
-      setNote("Microphone access is blocked. Allow it in your browser, or type your question.");
-    }
+    void voice.start();
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    askBackend(typed, lang.speech);
+    void send(typed);
     setTyped("");
   };
 
-  return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="voice-veil fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <DialogPrimitive.Content className="fixed inset-0 z-50 overflow-y-auto outline-hidden data-[state=closed]:animate-out data-[state=closed]:fade-out-0">
-          <div className="mx-auto flex min-h-full max-w-5xl flex-col px-5 py-6 sm:px-8 sm:py-10">
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4"
-            >
-              <div className="min-w-0">
-                <DialogPrimitive.Title className="display flex items-center gap-2.5 text-4xl sm:text-5xl">
-                  <Sparkles className="h-7 w-7 shrink-0 text-indigo" /> wallet.ai
-                </DialogPrimitive.Title>
-                <DialogPrimitive.Description className="mt-1.5 text-sm text-muted-foreground">
-                  Sarvam 105B · Bulbul · Dictate
-                </DialogPrimitive.Description>
-              </div>
-              <DialogPrimitive.Close
-                aria-label="Close wallet.ai"
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-input bg-card transition-colors hover:border-foreground"
-              >
-                <X className="h-5 w-5" />
-              </DialogPrimitive.Close>
-            </motion.div>
+  const status = thinking
+    ? "Thinking…"
+    : voice.listening
+      ? "Listening… tap to stop"
+      : "Tap and ask";
 
-            <div className="my-auto grid items-center gap-8 py-8 md:grid-cols-[auto_minmax(0,1fr)] md:gap-12">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ type: "spring", stiffness: 180, damping: 16, delay: 0.05 }}
-                className="flex flex-col items-center"
-              >
-                <button
-                  type="button"
-                  onClick={listening ? stop : start}
-                  aria-label={listening ? "Stop listening" : "Ask by voice"}
-                  className="group relative flex aspect-square w-52 items-center justify-center rounded-full transition-transform duration-300 hover:scale-[1.03] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:w-72"
+  return (
+    <div className="mx-auto flex min-h-full max-w-5xl flex-col px-5 py-6 sm:px-8 sm:py-9">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
+        <div className="min-w-0">
+          <DialogPrimitive.Title className="display flex items-center gap-2.5 text-4xl sm:text-5xl">
+            <Sparkles className="h-7 w-7 shrink-0 text-indigo" /> wallet.ai
+          </DialogPrimitive.Title>
+          <DialogPrimitive.Description className="mt-1.5 text-sm text-foreground/75">
+            {connected === false
+              ? "Answering in English from the entries on this device"
+              : `Sarvam 105B thinks, Mayura translates, Bulbul speaks ${lang.label}`}
+          </DialogPrimitive.Description>
+        </div>
+        <DialogPrimitive.Close
+          aria-label="Close wallet.ai"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-input bg-card transition-colors hover:border-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <X className="h-5 w-5" />
+        </DialogPrimitive.Close>
+      </div>
+
+      <div className="my-auto grid items-center gap-6 py-6 md:grid-cols-[auto_minmax(0,1fr)] md:gap-12">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: "spring", stiffness: 180, damping: 16, delay: 0.2 }}
+          className="flex flex-col items-center"
+        >
+          <VoiceOrb
+            listening={voice.listening}
+            stream={voice.stream}
+            thinking={thinking}
+            disabled={thinking}
+            label="Ask by voice"
+            onToggle={voice.listening ? voice.stop : start}
+            className="sm:w-80"
+          />
+          <p className="text-lg font-medium" aria-live="polite">
+            {status}
+          </p>
+          {note && (
+            <p role="alert" className="mt-2 max-w-xs text-center text-sm text-expense">
+              {note}
+            </p>
+          )}
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 32 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 160, damping: 20, delay: 0.3 }}
+          className="min-w-0"
+        >
+          <div
+            aria-live="polite"
+            className="flex min-h-60 flex-col justify-center rounded-3xl border border-border bg-card p-6 shadow-lift sm:min-h-72 sm:p-9"
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {thinking ? (
+                <motion.div
+                  key="thinking"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                 >
-                  {listening &&
-                    [0, 1].map((i) => (
-                      <span
+                  <span aria-hidden className="flex gap-2.5">
+                    {[0, 1, 2].map((i) => (
+                      <motion.span
                         key={i}
-                        aria-hidden
-                        className="absolute inset-0 animate-ring rounded-full border-2 border-indigo"
-                        style={{ animationDelay: `${i}s` }}
+                        className="h-3.5 w-3.5 rounded-full bg-indigo"
+                        animate={{ y: [0, -12, 0], opacity: [0.4, 1, 0.4] }}
+                        transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.14 }}
                       />
                     ))}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "voice-ring absolute inset-0 rounded-full shadow-lift",
-                      listening && "animate-[spin_3.5s_linear_infinite]",
-                    )}
-                  />
-                  <span aria-hidden className="voice-core absolute inset-3 rounded-full" />
-                  {listening ? (
-                    <Square className="relative h-10 w-10 rounded-md fill-current text-expense" />
-                  ) : (
-                    <Mic className="relative h-12 w-12 sm:h-14 sm:w-14" />
-                  )}
-                </button>
-                <p className="mt-5 text-lg font-medium" aria-live="polite">
-                  {processing ? "Thinking…" : listening ? "Recording… tap to stop" : "Click to Speak"}
-                </p>
-                {note && (
-                  <p role="alert" className="mt-3 max-w-xs text-center text-sm text-expense">
-                    {note}
-                  </p>
-                )}
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 32 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ type: "spring", stiffness: 160, damping: 20, delay: 0.15 }}
-                className="min-w-0"
-              >
-                <div
-                  aria-live="polite"
-                  className="flex min-h-64 flex-col justify-center rounded-3xl border border-border bg-card p-6 shadow-lift sm:min-h-80 sm:p-10"
+                  </span>
+                  <p className="mt-5 text-muted-foreground">Going through your entries</p>
+                </motion.div>
+              ) : voice.listening ? (
+                <motion.p
+                  key="live"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="display text-3xl leading-tight sm:text-4xl"
                 >
-                  <AnimatePresence mode="wait" initial={false}>
-                    {listening ? (
-                      <motion.p
-                        key="live"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className={cn("display text-3xl leading-tight sm:text-4xl", !live && "voice-text")}
-                      >
-                        {live || "Go ahead, ask in " + lang.label + "…"}
-                      </motion.p>
-                    ) : latest ? (
-                      <motion.div key={latest.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                        <p className="text-muted-foreground">“{latest.question}”</p>
-                        <p data-testid="wallet-answer" className="display mt-4 text-3xl leading-tight sm:text-4xl">
-                          {latest.reply.split(" ").map((word, i) => (
-                            <motion.span
-                              key={i}
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              transition={{ delay: 0.1 + i * 0.035 }}
-                              className="inline-block whitespace-pre"
-                            >
-                              {word}{" "}
-                            </motion.span>
-                          ))}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => latest.audio && playAudio(latest.audio)}
-                          className="mt-6 inline-flex h-10 items-center gap-2 rounded-full bg-indigo-soft px-4 text-sm font-medium text-indigo transition-colors hover:bg-indigo hover:text-indigo-foreground"
-                        >
-                          <Volume2 className="h-4 w-4" /> Replay answer
-                        </button>
-                      </motion.div>
-                    ) : (
-                      <motion.p
-                        key="empty"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="voice-text display self-start text-3xl leading-tight sm:text-5xl"
-                      >
-                        Speak to see your answer appear here…
-                      </motion.p>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {exampleQuestions(lang.code).map((q) => (
-                    <button
-                      key={q.intent}
-                      type="button"
-                      onClick={() => askBackend(q.text, lang.speech)}
-                      className="rounded-full border border-border bg-card/80 px-4 py-2 text-left text-sm font-medium transition-colors hover:border-indigo hover:text-indigo"
-                    >
-                      {q.text}
-                    </button>
-                  ))}
-                </div>
-
-                <form onSubmit={submit} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                  <Input
-                    value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
-                    aria-label="Type a question"
-                    placeholder="Or type your question"
-                    maxLength={200}
-                    className="h-12 rounded-full bg-card px-5 text-base"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Send question"
-                    disabled={!typed.trim()}
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity disabled:opacity-35"
-                  >
-                    <ArrowUp className="h-5 w-5" />
-                  </button>
-                </form>
-
-                {earlier.length > 0 && (
-                  <div className="mt-6">
-                    <p className="eyebrow">Asked earlier</p>
-                    <ul className="mt-2 divide-y divide-border">
-                      {earlier.map((x) => (
-                        <li key={x.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm text-muted-foreground">{x.question}</p>
-                            <p className="mt-0.5">{x.reply}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => x.audio && playAudio(x.audio)}
-                            aria-label="Replay this answer"
-                            className="flex h-10 w-10 items-center justify-center rounded-full text-indigo transition-colors hover:bg-indigo-soft"
-                          >
-                            <Volume2 className="h-4 w-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                  {voice.live || `Go ahead, ask in ${lang.label}.`}
+                </motion.p>
+              ) : latest ? (
+                <motion.div
+                  key={latest.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                >
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                    <p className="pt-1.5 text-muted-foreground">“{latest.question}”</p>
+                    <Replay onClick={() => play(latest)} />
                   </div>
-                )}
-              </motion.div>
-            </div>
+                  <Typed text={latest.reply} />
+                  {latest.local && connected !== false && (
+                    <p className="mt-4 text-sm text-muted-foreground">
+                      wallet.ai couldn't be reached, so this came from the entries on this device.
+                    </p>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.p
+                  key="empty"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="display text-4xl sm:text-5xl"
+                >
+                  Ask your money anything.
+                </motion.p>
+              )}
+            </AnimatePresence>
           </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {exampleQuestions(lang.code).map((q, i) => (
+              <motion.button
+                key={q.intent}
+                type="button"
+                disabled={thinking}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.45 + i * 0.07 }}
+                onClick={() => void send(q.text, q.intent)}
+                className="rounded-full border border-border bg-card px-4 py-2 text-left text-sm font-medium transition-colors hover:border-indigo hover:text-indigo disabled:opacity-50"
+              >
+                {q.text}
+              </motion.button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={submit}
+            className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+          >
+            <Input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              aria-label="Type a question"
+              placeholder="Or type your question"
+              maxLength={200}
+              className="h-12 rounded-full bg-card px-5 text-base"
+            />
+            <button
+              type="submit"
+              aria-label="Send question"
+              disabled={!typed.trim() || thinking}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity disabled:opacity-35"
+            >
+              <ArrowUp className="h-5 w-5" />
+            </button>
+          </form>
+
+          {earlier && (
+            <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-t border-border pt-4">
+              <div className="min-w-0">
+                <p className="truncate text-sm text-foreground/70">
+                  Before that: “{earlier.question}”
+                </p>
+                <p className="mt-1">{earlier.reply}</p>
+              </div>
+              <Replay onClick={() => play(earlier)} />
+            </div>
+          )}
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function Replay({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Hear this answer again"
+      className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-soft text-indigo transition-colors hover:bg-indigo hover:text-indigo-foreground"
+    >
+      <Volume2 className="h-4 w-4" />
+    </button>
+  );
+}
+
+/** The answer, appearing word by word as if spoken. */
+function Typed({ text }: { text: string }) {
+  const reduce = useReducedMotion();
+  const words = text.split(/\s+/);
+  return (
+    <p
+      data-testid="wallet-answer"
+      className="mt-3 text-xl leading-relaxed font-medium sm:text-2xl sm:leading-relaxed"
+    >
+      <span className="sr-only">{text}</span>
+      <span aria-hidden>
+        {words.map((word, i) => (
+          <motion.span
+            key={i}
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.12, delay: 0.1 + i * 0.075 }}
+          >
+            {word}{" "}
+          </motion.span>
+        ))}
+      </span>
+    </p>
   );
 }
