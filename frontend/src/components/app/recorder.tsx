@@ -183,14 +183,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       if (found.length === 0) { setMessage('We couldn\'t find an amount.'); setStage(null); return; }
       setEntries(found); setStep("confirm"); setStage(null);
     }).catch(() => { setMessage("Something went wrong. Try again."); setStage(null); });
-    timers.current = [
-      window.setTimeout(() => setStage("extracting"), 750),
-      window.setTimeout(() => {
-        setEntries(found);
-        setStep("confirm");
-        setStage(null);
-      }, 1600),
-    ];
   };
 
   const update = (key: string, patch: Partial<DraftEntry>) =>
@@ -318,7 +310,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                     <div className="flex min-h-32 items-center rounded-2xl border border-border bg-card p-5 shadow-soft sm:min-h-52">
                       {heard ? (
                         <p className="display text-2xl leading-snug">
-                          {transcript} <span className="text-muted-foreground">{interim}</span>
+                          {transcript}
                           {listening && (
                             <span
                               aria-hidden
@@ -350,7 +342,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
                       value={transcript}
                       onChange={(e) => {
                         setTranscript(e.target.value);
-                        setInterim("");
                       }}
                       rows={2}
                       placeholder="Received salary 45,000, spent 1,200 on groceries"
