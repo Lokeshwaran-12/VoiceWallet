@@ -14,6 +14,7 @@ interface Exchange {
   id: number;
   question: string;
   reply: string;
+  audio?: string;
 }
 
 /** wallet.ai: a full-screen voice layer over the app that answers money questions by voice and text. */
@@ -240,7 +241,7 @@ export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: 
                         </p>
                         <button
                           type="button"
-                          onClick={() => speak(latest.reply)}
+                          onClick={() => latest.audio && playAudio(latest.audio)}
                           className="mt-6 inline-flex h-10 items-center gap-2 rounded-full bg-indigo-soft px-4 text-sm font-medium text-indigo transition-colors hover:bg-indigo hover:text-indigo-foreground"
                         >
                           <Volume2 className="h-4 w-4" /> Replay answer
@@ -265,7 +266,7 @@ export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: 
                     <button
                       key={q.intent}
                       type="button"
-                      onClick={() => ask(q.text)}
+                      onClick={() => askBackend(q.text, lang.speech)}
                       className="rounded-full border border-border bg-card/80 px-4 py-2 text-left text-sm font-medium transition-colors hover:border-indigo hover:text-indigo"
                     >
                       {q.text}
@@ -304,7 +305,7 @@ export function WalletAI({ open, onOpenChange }: { open: boolean; onOpenChange: 
                           </div>
                           <button
                             type="button"
-                            onClick={() => speak(x.reply)}
+                            onClick={() => x.audio && playAudio(x.audio)}
                             aria-label="Replay this answer"
                             className="flex h-10 w-10 items-center justify-center rounded-full text-indigo transition-colors hover:bg-indigo-soft"
                           >
