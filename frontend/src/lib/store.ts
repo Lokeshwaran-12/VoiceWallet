@@ -41,7 +41,9 @@ function load() {
     state = {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       parties: Array.isArray(parsed.parties) ? parsed.parties : [],
-      tracks: Array.isArray(parsed.tracks) ? parsed.tracks : [],
+      tracks: Array.isArray(parsed.tracks)
+        ? parsed.tracks.map((t: any) => ({ ...t, date: t?.date && typeof t.date === "string" ? t.date : dayKey(new Date()) }))
+        : [],
       language: typeof parsed.language === "string" ? parsed.language : DEFAULT_LANGUAGE,
     };
   } catch {
@@ -260,7 +262,7 @@ export function payEmi(id: string) {
   commit({
     ...state,
     tracks: state.tracks.map((t) =>
-      t.id === id ? { ...t, paid, date: nextMonth(t.date), done: t.months > 0 && paid >= t.months } : t,
+      t.id === id ? { ...t, paid, date: t.date ? nextMonth(t.date) : dayKey(new Date()), done: t.months > 0 && paid >= t.months } : t,
     ),
   });
   syncToBackend(`/api/track/${id}/pay-emi`, "POST");

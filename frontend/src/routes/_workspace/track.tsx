@@ -50,11 +50,13 @@ const SAY = [
   "I want to save 50,000 for a bike by June 30",
 ];
 
-const shortDate = (key: string) => {
+const shortDate = (key: string | undefined) => {
+  if (!key || typeof key !== "string") return "—";
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
-const dateParts = (key: string) => {
+const dateParts = (key: string | undefined) => {
+  if (!key || typeof key !== "string") return { day: "", month: "" };
   const [day = "", month = ""] = shortDate(key).split(" ");
   return { day, month };
 };
@@ -111,8 +113,8 @@ function TrackPage() {
   };
 
   const live = tracks.filter((t) => !t.done);
-  const dues = live.filter((t) => t.kind === "due").sort((a, b) => a.date.localeCompare(b.date));
-  const emis = live.filter((t) => t.kind === "emi").sort((a, b) => a.date.localeCompare(b.date));
+  const dues = live.filter((t) => t.kind === "due" && t.date).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const emis = live.filter((t) => t.kind === "emi" && t.date).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
   const goals = live.filter((t) => t.kind === "goal");
   const done = tracks.filter((t) => t.done);
   const summary = trackSummary(tracks);
