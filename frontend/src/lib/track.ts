@@ -48,7 +48,9 @@ export function goalPercent(item: TrackItem): number {
 
 export function trackSummary(items: TrackItem[], now = new Date()) {
   const open = items.filter((i) => !i.done);
-  const week = open.filter((i) => i.kind !== "goal" && i.direction === "pay" && daysUntil(i.date, now) <= 7);
+  const week = open.filter(
+    (i) => i.kind !== "goal" && i.direction === "pay" && daysUntil(i.date, now) <= 7,
+  );
   const goals = open.filter((i) => i.kind === "goal");
   return {
     dueThisWeek: week.reduce((s, i) => s + i.amount, 0),

@@ -96,5 +96,7 @@ export function LetterRain({ className }: { className?: string }) {
     };
   }, []);
 
-  return <canvas ref={ref} aria-hidden className={cn("pointer-events-none h-full w-full", className)} />;
+  return (
+    <canvas ref={ref} aria-hidden className={cn("pointer-events-none h-full w-full", className)} />
+  );
 }

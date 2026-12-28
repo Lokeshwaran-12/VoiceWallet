@@ -32,4 +32,7 @@ use the editor.
 ## Project rules
 - Ledger data (entries, parties, voice language) lives in the browser through `src/lib/store.ts`; routes read it with `useLedger()` and never touch localStorage directly. Why: the uploaded app was local-first and SSR needs one hydration-safe reader.
 - Money maths and speech-to-entry parsing are pure functions in `src/lib/ledger.ts` and `src/lib/parse.ts`, covered by `src/test/ledger.test.ts`. Why: they are the rules the owner cares about.
+- The owner's Sarvam/Gemini server is reached through `ask()` in `src/lib/api.ts` (proxied by `src/routes/api/voicewallet.$action.ts`, stateless actions only). Stored ledger data and phone calls go `direct()` from the browser and are never proxied. Why: the server only accepts listed browser addresses, and an open proxy would expose names, numbers and calling.
+- Every server feature has an on-device fallback, and the screen names a Sarvam product only when it really answered. Why: the server is a temporary tunnel.
+- AI-written insights pass `trustedLines()` before display. Why: the model invents sums that contradict the charts.
 - App pages sit under the pathless `src/routes/_workspace` layout (nav + recorder); `/` is the marketing page with its own header.

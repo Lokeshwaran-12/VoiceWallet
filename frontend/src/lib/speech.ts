@@ -21,7 +21,10 @@ export type RecognitionCtor = new () => Recognition;
 
 /** The browser's speech recogniser, when it has one. Call only in the browser. */
 export function getRecognition(): RecognitionCtor | undefined {
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  const w = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 

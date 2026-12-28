@@ -1,6 +1,18 @@
-import { Link } from "@tanstack/react-router";
-import { BarChart3, Camera, Check, ChevronDown, History, Home, Mic, Sparkles, Target, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  BarChart3,
+  Camera,
+  Check,
+  ChevronDown,
+  History,
+  Home,
+  Mic,
+  Sparkles,
+  Target,
+  Users,
+} from "lucide-react";
+import { motion } from "motion/react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +51,12 @@ function Shell({ children }: { children: ReactNode }) {
   const { scan, ask } = useTools();
   const { language } = useLedger();
   const lang = getLanguage(language);
+  const page = useRouterState({ select: (s) => s.location.pathname });
+  // The first page arrives already drawn by the server; later ones slide in.
+  const arrived = useRef(false);
+  useEffect(() => {
+    arrived.current = true;
+  }, []);
 
   return (
     <div className="min-h-dvh pb-28 lg:pb-16">
@@ -52,10 +70,15 @@ function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className="rounded-full px-3 py-2 text-[0.95rem] xl:px-4 font-medium text-muted-foreground transition-colors hover:text-foreground"
-                activeProps={{ className: "bg-accent text-foreground!" }}
+                className="relative rounded-full px-3 py-2 text-[0.95rem] xl:px-4 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                activeProps={{ className: "text-foreground!" }}
               >
-                {item.label}
+                {({ isActive }) => (
+                  <>
+                    {isActive && <ActivePill id="nav-top" />}
+                    <span className="relative">{item.label}</span>
+                  </>
+                )}
               </Link>
             ))}
           </nav>
@@ -74,11 +97,17 @@ function Shell({ children }: { children: ReactNode }) {
                   I will speak in
                 </DropdownMenuLabel>
                 {LANGUAGES.map((l) => (
-                  <DropdownMenuItem key={l.code} onSelect={() => setLanguage(l.code)} className="gap-3 py-2">
+                  <DropdownMenuItem
+                    key={l.code}
+                    onSelect={() => setLanguage(l.code)}
+                    className="gap-3 py-2"
+                  >
                     <span className="w-5 text-center text-base">{l.script}</span>
                     <span className="flex-1">
                       {l.label}
-                      {l.native !== l.label && <span className="ml-2 text-muted-foreground">{l.native}</span>}
+                      {l.native !== l.label && (
+                        <span className="ml-2 text-muted-foreground">{l.native}</span>
+                      )}
                     </span>
                     {l.code === lang.code && <Check className="h-4 w-4" />}
                   </DropdownMenuItem>
@@ -89,7 +118,7 @@ function Shell({ children }: { children: ReactNode }) {
               <Camera className="h-5 w-5" />
               <span className="hidden xl:inline">Scan receipt</span>
             </button>
-            <button type="button" onClick={ask} aria-label="Ask wallet.ai" className={iconBtn}>
+            <button type="button" onClick={ask} aria-label="Open wallet.ai" className={iconBtn}>
               <Sparkles className="h-5 w-5 text-indigo" />
               <span className="hidden xl:inline">wallet.ai</span>
             </button>
@@ -102,7 +131,16 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-screen-xl px-5 pt-8 sm:px-8 sm:pt-12">{children}</main>
+      <main className="mx-auto max-w-screen-xl px-5 pt-8 sm:px-8 sm:pt-12">
+        <motion.div
+          key={page}
+          initial={arrived.current ? { opacity: 0, y: 18 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.2, 0.7, 0.2, 1] }}
+        >
+          {children}
+        </motion.div>
+      </main>
 
       <nav
         aria-label="Main"
@@ -115,7 +153,7 @@ function Shell({ children }: { children: ReactNode }) {
           type="button"
           onClick={() => open()}
           aria-label="Record an entry"
-          className="-mt-7 ml-1 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-transform active:scale-95"
+          className="-mt-7 ml-1 flex h-14 w-14 items-center justify-center rounded-full bg-peach text-navy shadow-lift transition-transform active:scale-95"
         >
           <Mic className="h-6 w-6" />
         </button>
@@ -128,12 +166,27 @@ function TabLink({ to, label, icon: Icon }: (typeof NAV)[number]) {
   return (
     <Link
       to={to}
-      className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[0.7rem] font-medium text-muted-foreground"
+      className="relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[0.7rem] font-medium text-muted-foreground"
       activeProps={{ className: "text-foreground!" }}
     >
-      <Icon className="h-5 w-5" />
-      {label}
+      {({ isActive }) => (
+        <>
+          {isActive && <ActivePill id="nav-bottom" />}
+          <Icon className="relative h-5 w-5" />
+          <span className="relative">{label}</span>
+        </>
+      )}
     </Link>
+  );
+}
+
+function ActivePill({ id }: { id: string }) {
+  return (
+    <motion.span
+      layoutId={id}
+      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+      className="absolute inset-0 rounded-[inherit] bg-accent"
+    />
   );
 }
 
@@ -149,8 +202,8 @@ export function PageHeading({
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
-        <h1 className="display mt-2 text-5xl sm:text-6xl">{title}</h1>
+        <p className="text-muted-foreground">{eyebrow}</p>
+        <h1 className="display mt-1.5 text-5xl sm:text-6xl">{title}</h1>
       </div>
       {children}
     </div>

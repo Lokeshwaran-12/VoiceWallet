@@ -92,7 +92,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "VoiceWallet — save more in 2027, just speak" },
       {
         property: "og:description",
-        content: "Speak what you spent or earned in any Indian language and see every rupee sorted.",
+        content:
+          "Speak what you spent or earned in any Indian language and see every rupee sorted.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

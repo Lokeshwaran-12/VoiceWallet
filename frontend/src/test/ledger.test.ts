@@ -1,6 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { trustedLines } from "@/lib/ai-queries";
 import { answer, detectIntent } from "@/lib/assistant";
-import { filterTransactions, healthScore, monthReport, monthTotals, timestampFor, totals, enrichParties } from "@/lib/ledger";
+import {
+  filterTransactions,
+  healthScore,
+  monthReport,
+  monthTotals,
+  timestampFor,
+  totals,
+  enrichParties,
+  owedReminders,
+} from "@/lib/ledger";
+import { toDraft } from "@/lib/extract";
 import { parseEntries } from "@/lib/parse";
 import { daysUntil, dueLabel, emiRemaining, goalPerMonth, nextMonth } from "@/lib/track";
 import type { TrackItem, Transaction } from "@/lib/types";
@@ -40,7 +51,11 @@ describe("ledger maths", () => {
   it("this month excludes older entries and unpaid shows only unpaid", () => {
     const month = filterTransactions(data, { type: "all", period: "this_month", search: "" }, now);
     expect(month).toHaveLength(4);
-    const unpaid = filterTransactions(data, { type: "unpaid", period: "all_time", search: "" }, now);
+    const unpaid = filterTransactions(
+      data,
+      { type: "unpaid", period: "all_time", search: "" },
+      now,
+    );
     expect(unpaid.map((t) => t.amount).sort()).toEqual([1400, 2000]);
   });
 
@@ -63,17 +78,47 @@ describe("ledger maths", () => {
   });
 });
 
+describe("date range and reminders", () => {
+  it("chosen dates include both ends and reach past this month", () => {
+    const opts = { type: "all", period: "this_month", search: "" } as const;
+    const nov = filterTransactions(data, { ...opts, from: "2026-11-03", to: "2026-11-03" }, now);
+    expect(nov.map((t) => t.amount)).toEqual([5000]);
+    expect(
+      filterTransactions(data, { ...opts, from: "2026-12-20", to: "2026-12-20" }, now),
+    ).toHaveLength(4);
+  });
+
+  it("reminds about people who owe, counting days from their oldest unpaid entry", () => {
+    const people = ["Meena", "Ramesh"].map((name) => ({ id: name, name, created_at: "" }));
+    expect(owedReminders(people, data, now)).toEqual([{ name: "Ramesh", amount: 2000, days: 5 }]);
+  });
+});
+
 describe("turning speech into entries", () => {
   it("splits a sentence into income and expense with the right amounts", () => {
     const out = parseEntries("Sold 12 saris to Meena for 8,400 by UPI and paid 600 for auto");
     expect(out).toHaveLength(2);
-    expect(out[0]).toMatchObject({ type: "income", amount: 8400, party: "Meena", payment_method: "UPI", item: "12 saris" });
-    expect(out[1]).toMatchObject({ type: "expense", amount: 600, category: "Transport", payment_method: "Cash" });
+    expect(out[0]).toMatchObject({
+      type: "income",
+      amount: 8400,
+      party: "Meena",
+      payment_method: "UPI",
+      item: "12 saris",
+    });
+    expect(out[1]).toMatchObject({
+      type: "expense",
+      amount: 600,
+      category: "Transport",
+      payment_method: "Cash",
+    });
   });
 
   it("understands Hindi keywords, thousands and credit", () => {
     const out = parseEntries("रमेश से 2 हजार रुपये मिले और चाय पर 120 खर्च हुए");
-    expect(out.map((e) => [e.type, e.amount])).toEqual([["income", 2000], ["expense", 120]]);
+    expect(out.map((e) => [e.type, e.amount])).toEqual([
+      ["income", 2000],
+      ["expense", 120],
+    ]);
     expect(out[1]?.category).toBe("Food");
     expect(parseEntries("Bought fabric for 9800 on credit")[0]?.status).toBe("unpaid");
   });
@@ -85,7 +130,11 @@ describe("turning speech into entries", () => {
 
 describe("dates spoken with an entry", () => {
   it("yesterday dates the entry one day back and today stays today", () => {
-    expect(parseEntries("yesterday food 500", now)[0]).toMatchObject({ amount: 500, category: "Food", date: "2026-12-24" });
+    expect(parseEntries("yesterday food 500", now)[0]).toMatchObject({
+      amount: 500,
+      category: "Food",
+      date: "2026-12-24",
+    });
     expect(parseEntries("paid 600 for auto", now)[0]?.date).toBe("2026-12-25");
   });
 
@@ -130,18 +179,40 @@ describe("month total and health score", () => {
 });
 
 describe("wallet.ai answers", () => {
+  it("drops an insight whose rupee figure is not one of the real totals", () => {
+    const facts = "Rent ₹12,000; Stock ₹11,250";
+    expect(
+      trustedLines("1. Rent is ₹12,000\n2. Rent and stock take ₹10,650\nStock is high", facts),
+    ).toEqual(["Rent is ₹12,000", "Stock is high"]);
+  });
+
   it("answers what was spent today from today's entries", () => {
-    const today = [txn({ amount: 600, timestamp: now.toISOString() }), txn({ amount: 30, timestamp: now.toISOString() })];
+    const today = [
+      txn({ amount: 600, timestamp: now.toISOString() }),
+      txn({ amount: 30, timestamp: now.toISOString() }),
+    ];
     expect(detectIntent("How much did I spend today?")).toBe("today_spent");
     expect(answer("today_spent", today, now)).toContain("₹630");
   });
 });
 
-
 describe("plans for Track", () => {
+  it("an EMI day that has passed this month is tracked from next month", () => {
+    vi.useFakeTimers({ now });
+    const item = { plan: "emi", amount: 4200, date_hint: "this_month_5" };
+    expect(toDraft(item, "Bike loan EMI 4,200 every month on the 5th").date).toBe("2027-01-05");
+    vi.useRealTimers();
+  });
+
   it("a promise to pay on a coming day goes to Track with that due day", () => {
     const [plan] = parseEntries("I will pay Raju 5,000 on Dec 31", now);
-    expect(plan).toMatchObject({ plan: "due", type: "expense", amount: 5000, party: "Raju", date: "2026-12-31" });
+    expect(plan).toMatchObject({
+      plan: "due",
+      type: "expense",
+      amount: 5000,
+      party: "Raju",
+      date: "2026-12-31",
+    });
   });
 
   it("money already spent stays an ordinary entry", () => {
@@ -151,7 +222,12 @@ describe("plans for Track", () => {
 
   it("a monthly EMI is tracked from its next instalment day", () => {
     const [plan] = parseEntries("Bike loan EMI 4,200 every month on the 5th", now);
-    expect(plan).toMatchObject({ plan: "emi", amount: 4200, date: "2027-01-05", item: "Bike loan EMI" });
+    expect(plan).toMatchObject({
+      plan: "emi",
+      amount: 4200,
+      date: "2027-01-05",
+      item: "Bike loan EMI",
+    });
   });
 
   it("counts days to a due day and names them", () => {
@@ -167,9 +243,28 @@ describe("plans for Track", () => {
   });
 
   it("works out what is left on a loan and what a goal needs each month", () => {
-    const base: TrackItem = { id: "1", kind: "emi", title: "Bike", amount: 4200, direction: "pay", party: null, date: "2027-01-05", months: 24, paid: 9, done: false, created_at: "" };
+    const base: TrackItem = {
+      id: "1",
+      kind: "emi",
+      title: "Bike",
+      amount: 4200,
+      direction: "pay",
+      party: null,
+      date: "2027-01-05",
+      months: 24,
+      paid: 9,
+      done: false,
+      created_at: "",
+    };
     expect(emiRemaining(base)).toBe(63000);
-    const goalItem: TrackItem = { ...base, kind: "goal", amount: 30000, paid: 12000, date: "2027-03-25", months: 0 };
+    const goalItem: TrackItem = {
+      ...base,
+      kind: "goal",
+      amount: 30000,
+      paid: 12000,
+      date: "2027-03-25",
+      months: 0,
+    };
     expect(goalPerMonth(goalItem, now)).toBe(6000);
   });
 });

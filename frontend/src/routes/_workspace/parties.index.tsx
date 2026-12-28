@@ -1,18 +1,26 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowUpRight, ChevronRight, Plus, Search } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeading } from "@/components/app/AppShell";
 import { EmptyState } from "@/components/app/TransactionRow";
 import { PartyAvatar } from "@/components/app/PartyAvatar";
+import { LineTabs } from "@/components/app/Tabs";
 import { CountUp } from "@/components/site/CountUp";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { inr } from "@/lib/format";
-import { enrichParties } from "@/lib/ledger";
-import { addParty, useLedger } from "@/lib/store";
-import { btnPrimary, card, chipOff, chipOn } from "@/lib/ui";
+import { enrichParties, OVERDUE_DAYS, owedReminders } from "@/lib/ledger";
+import { addParty, useHydrated, useLedger } from "@/lib/store";
+import { btnPrimary, card } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_workspace/parties/")({
@@ -23,9 +31,17 @@ export const Route = createFileRoute("/_workspace/parties/")({
   head: () => ({
     meta: [
       { title: "Parties — VoiceWallet" },
-      { name: "description", content: "Friends, family, customers and suppliers, with what is still to collect and to pay." },
+      {
+        name: "description",
+        content:
+          "Friends, family, customers and suppliers, with what is still to collect and to pay.",
+      },
       { property: "og:title", content: "Parties — VoiceWallet" },
-      { property: "og:description", content: "Friends, family, customers and suppliers, with what is still to collect and to pay." },
+      {
+        property: "og:description",
+        content:
+          "Friends, family, customers and suppliers, with what is still to collect and to pay.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -37,6 +53,7 @@ const TABS = [
   { key: "all", label: "All" },
   { key: "to_collect", label: "To collect" },
   { key: "to_pay", label: "To pay" },
+  { key: "overdue", label: "Overdue" },
   { key: "no_phone", label: "No phone" },
 ] as const;
 type Filter = (typeof TABS)[number]["key"];
@@ -50,15 +67,26 @@ function PartiesPage() {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
 
+  const hydrated = useHydrated();
   const parties = enrichParties(raw, transactions);
+  const late = new Map(
+    owedReminders(raw, transactions)
+      .filter((r) => r.days > OVERDUE_DAYS)
+      .map((r) => [r.name, r.days]),
+  );
   const filter: Filter = TABS.find((t) => t.key === search.filter)?.key ?? "all";
   const q = (search.q ?? "").trim().toLowerCase();
   const setFilter = (key: Filter) =>
-    navigate({ to: ".", search: (prev) => ({ ...prev, filter: key === "all" ? undefined : key }), replace: true });
+    navigate({
+      to: ".",
+      search: (prev) => ({ ...prev, filter: key === "all" ? undefined : key }),
+      replace: true,
+    });
 
   const filtered = parties.filter((p) => {
     if (filter === "to_collect" && p.to_collect <= 0) return false;
     if (filter === "to_pay" && p.to_pay <= 0) return false;
+    if (filter === "overdue" && !late.has(p.name)) return false;
     if (filter === "no_phone" && p.phone) return false;
     return q ? p.name.toLowerCase().includes(q) || (p.phone ?? "").includes(q) : true;
   });
@@ -88,32 +116,31 @@ function PartiesPage() {
 
   return (
     <>
-      <PageHeading eyebrow={`${parties.length} ${parties.length === 1 ? "party" : "parties"}`} title="Parties">
+      <PageHeading eyebrow="Everyone you share money with" title="Parties">
         <button type="button" className={btnPrimary} onClick={() => setAdding(true)}>
           <Plus className="h-4 w-4" /> Add party
         </button>
       </PageHeading>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className={cn(card, "p-6")}>
-          <p className="text-sm font-medium text-income">Money to collect</p>
-          <p className="display mt-2 text-5xl text-income">
-            <CountUp value={toCollect} format={inr} />
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            from {parties.filter((p) => p.to_collect > 0).length} parties
-          </p>
-        </div>
-        <div className={cn(card, "p-6")}>
-          <p className="text-sm font-medium text-expense">Money to pay</p>
-          <p className="display mt-2 text-5xl text-expense">
-            <CountUp value={toPay} format={inr} />
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">to {parties.filter((p) => p.to_pay > 0).length} parties</p>
-        </div>
-      </div>
+      <section
+        aria-label="Balance"
+        className={cn(card, "grid overflow-hidden rounded-3xl sm:grid-cols-2")}
+      >
+        <Total
+          tone="income"
+          label="Total to collect"
+          value={toCollect}
+          note={`from ${count(parties.filter((p) => p.to_collect > 0).length)}`}
+        />
+        <Total
+          tone="expense"
+          label="Total to pay"
+          value={toPay}
+          note={`to ${count(parties.filter((p) => p.to_pay > 0).length)}`}
+        />
+      </section>
 
-      {noPhone > 0 && (
+      {noPhone > 0 && filter !== "no_phone" && (
         <button
           type="button"
           onClick={() => setFilter("no_phone")}
@@ -121,89 +148,131 @@ function PartiesPage() {
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1">
-            {noPhone} {noPhone === 1 ? "party needs" : "parties need"} a phone number
+            {noPhone} {noPhone === 1 ? "party needs" : "parties need"} a phone number before the
+            voice agent can call
           </span>
           <ChevronRight className="h-4 w-4 shrink-0" />
         </button>
       )}
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+      <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-end">
+        <LineTabs label="Filter parties" options={TABS} value={filter} onChange={setFilter} />
         <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             aria-label="Search parties"
             value={search.q ?? ""}
             onChange={(e) =>
-              navigate({ to: ".", search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true })
+              navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, q: e.target.value || undefined }),
+                replace: true,
+              })
             }
-            placeholder="Search name or phone"
-            className="h-12 rounded-xl bg-card pl-11 text-base"
+            placeholder="Name or phone"
+            className="h-12 rounded-full bg-card pl-11 text-base"
           />
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter parties">
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              aria-pressed={filter === tab.key}
-              onClick={() => setFilter(tab.key)}
-              className={filter === tab.key ? chipOn : chipOff}
-            >
-              {tab.label}
-            </button>
-          ))}
         </div>
       </div>
 
-      <div className="mt-5">
-        <p className="mb-2 px-1 text-sm text-muted-foreground">
-          {filtered.length} {filtered.length === 1 ? "party" : "parties"} · most recently active first
-        </p>
-        <div className={cn(card, "overflow-hidden")}>
-          {filtered.length === 0 ? (
+      <div className="mt-6">
+        {!hydrated ? (
+          <div
+            className="h-72 animate-pulse rounded-3xl bg-secondary"
+            aria-label="Loading parties"
+          />
+        ) : filtered.length === 0 ? (
+          <div className={card}>
             <EmptyState
-              title="No parties found"
+              title={parties.length === 0 ? "Nobody here yet" : "No one matches"}
               hint={
                 parties.length === 0
                   ? "Add anyone you share money with, or just mention their name while recording."
-                  : "Nothing matches this filter."
+                  : filter === "overdue"
+                    ? `No one has owed you for more than ${OVERDUE_DAYS} days.`
+                    : "Try another filter or search."
               }
             >
               <button type="button" className={btnPrimary} onClick={() => setAdding(true)}>
                 <Plus className="h-4 w-4" /> Add party
               </button>
             </EmptyState>
-          ) : (
-            <ul>
-              {filtered.map((p) => (
-                <li key={p.id} className="border-b border-border last:border-b-0">
-                  <Link
-                    to="/parties/$id"
-                    params={{ id: p.id }}
-                    className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-4 py-4 transition-colors hover:bg-accent/60 sm:px-6"
+          </div>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <AnimatePresence mode="popLayout">
+              {filtered.map((p, i) => {
+                const days = late.get(p.name);
+                const owes = p.to_collect > 0 && p.to_collect >= p.to_pay;
+                const owed = !owes && p.to_pay > 0;
+                return (
+                  <motion.li
+                    key={p.id}
+                    layout
+                    initial={{ opacity: 0, y: 24 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.94 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 260,
+                      damping: 26,
+                      delay: Math.min(i, 8) * 0.05,
+                    }}
                   >
-                    <PartyAvatar name={p.name} />
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{p.name}</p>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {p.phone ?? "No phone number"} · {p.count} {p.count === 1 ? "entry" : "entries"}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3 text-right text-sm">
-                      <div>
-                        {p.to_collect > 0 && <p className="font-semibold text-income">{inr(p.to_collect)} to collect</p>}
-                        {p.to_pay > 0 && <p className="font-semibold text-expense">{inr(p.to_pay)} to pay</p>}
-                        {p.to_collect === 0 && p.to_pay === 0 && <p className="text-muted-foreground">Settled</p>}
+                    <Link
+                      to="/parties/$id"
+                      params={{ id: p.id }}
+                      className={cn(
+                        card,
+                        "group block h-full p-5 transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-ring",
+                      )}
+                    >
+                      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4">
+                        <PartyAvatar
+                          name={p.name}
+                          balance={owes ? "owes_you" : owed ? "you_owe" : "settled"}
+                          urgent={days !== undefined}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-lg font-medium">{p.name}</p>
+                          <p className="truncate text-sm text-muted-foreground">
+                            {p.phone ?? "No phone number"}
+                          </p>
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
                       </div>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                      <div className="mt-5 flex items-end justify-between gap-3">
+                        {p.to_collect === 0 && p.to_pay === 0 ? (
+                          <p className="display text-3xl text-muted-foreground">All settled</p>
+                        ) : (
+                          <div>
+                            {p.to_collect > 0 && (
+                              <Owed label="Owes you" value={p.to_collect} tone="text-income" />
+                            )}
+                            {p.to_pay > 0 && (
+                              <Owed label="You owe" value={p.to_pay} tone="text-expense" />
+                            )}
+                          </div>
+                        )}
+                        <p
+                          className={cn(
+                            "text-right text-sm",
+                            days ? "font-semibold text-expense" : "text-muted-foreground",
+                          )}
+                        >
+                          {days
+                            ? `${days} days unpaid`
+                            : `${p.count} ${p.count === 1 ? "entry" : "entries"}`}
+                        </p>
+                      </div>
+                    </Link>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+        )}
       </div>
 
       <Dialog
@@ -216,7 +285,9 @@ function PartiesPage() {
         <DialogContent className="rounded-3xl bg-background p-7 sm:max-w-md">
           <DialogHeader className="text-left">
             <DialogTitle className="display text-4xl">Add a party</DialogTitle>
-            <DialogDescription>A friend, landlord, customer or supplier you deal with.</DialogDescription>
+            <DialogDescription>
+              A friend, landlord, customer or supplier you deal with.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="mt-2 space-y-4">
             <label className="block text-sm font-medium">
@@ -259,5 +330,47 @@ function PartiesPage() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+const count = (n: number) => `${n} ${n === 1 ? "party" : "parties"}`;
+
+function Owed({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <p>
+      <span className="text-sm text-muted-foreground">{label}</span>{" "}
+      <span className={cn("display block text-3xl", tone)}>{inr(value)}</span>
+    </p>
+  );
+}
+
+function Total({
+  tone,
+  label,
+  value,
+  note,
+}: {
+  tone: "income" | "expense";
+  label: string;
+  value: number;
+  note: string;
+}) {
+  const income = tone === "income";
+  const Icon = income ? ArrowDownLeft : ArrowUpRight;
+  return (
+    <div
+      className={cn(
+        "p-6 sm:p-8",
+        income ? "bg-income-soft text-income" : "bg-expense-soft text-expense",
+      )}
+    >
+      <p className="flex items-center gap-2 font-medium">
+        <Icon className="h-5 w-5" /> {label}
+      </p>
+      <p className="display mt-3 text-6xl sm:text-7xl">
+        <CountUp value={value} format={inr} />
+      </p>
+      <p className="mt-2 text-sm">{note}</p>
+    </div>
   );
 }

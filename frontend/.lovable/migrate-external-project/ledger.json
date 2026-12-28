@@ -1,5 +1,30 @@
 [
- {"capability":"code","source":"github:Lokeshwaran-12/voice-ledger-stories","outcome":"copy as-is (same Lovable TanStack template)","status":"in_progress","next_action":"verify build and routes"},
- {"capability":"schema/records/auth/storage","source":"none (ledger data lives in browser localStorage)","outcome":"nothing to migrate","status":"verified","next_action":""},
- {"capability":"external providers","source":"VITE_API_URL live server for receipt scan and wallet.ai (roadmap item, not yet wired)","outcome":"preserve","status":"pending","next_action":"user supplies server URL"}
+ {
+  "capability": "code",
+  "source": "github:Lokeshwaran-12/voice-ledger-stories",
+  "outcome": "copied, then redesigned",
+  "status": "verified",
+  "next_action": ""
+ },
+ {
+  "capability": "schema/records/auth/storage",
+  "source": "none in the repository; ledger data lives in browser localStorage",
+  "outcome": "nothing to migrate",
+  "status": "verified",
+  "next_action": ""
+ },
+ {
+  "capability": "external server, stateless (Saaras, Gemini extraction, Document AI, Prism, 105B, Bulbul)",
+  "source": "owner's server",
+  "outcome": "preserved through /api/voicewallet/*",
+  "status": "verified",
+  "next_action": "update src/lib/server-address.ts or VITE_API_URL when the tunnel changes"
+ },
+ {
+  "capability": "external server, stored data and calls (sync, voice clone status, Samvaad trigger)",
+  "source": "owner's server",
+  "outcome": "preserved, called directly from the browser",
+  "status": "pending",
+  "next_action": "owner adds this app's address to the server's allowed origins"
+ }
 ]

@@ -26,10 +26,19 @@ const point = (spoke: { cos: number; sin: number }, radius: number) => ({
  */
 export function VoiceOrb({
   listening,
+  stream,
+  thinking = false,
   disabled,
   onToggle,
+  className,
+  label,
 }: {
   listening: boolean;
+  /** The open microphone, so the bars can follow the voice. */
+  stream: MediaStream | null;
+  thinking?: boolean;
+  className?: string;
+  label?: string;
   disabled?: boolean;
   onToggle: () => void;
 }) {
@@ -38,39 +47,20 @@ export function VoiceOrb({
   const halo = useRef<HTMLSpanElement | null>(null);
   const analyser = useRef<AnalyserNode | null>(null);
 
-  // Read the real microphone level where the browser lets two readers share the mic.
+  // Follow the real voice when the recording itself is in hand.
   useEffect(() => {
-    if (!listening || reduce) return;
-    if (!navigator.mediaDevices?.getUserMedia) return;
-    if (window.matchMedia("(pointer: coarse)").matches) return;
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    let ctx: AudioContext | null = null;
-    navigator.mediaDevices
-      .getUserMedia({ audio: true })
-      .then((s) => {
-        if (cancelled) {
-          s.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        stream = s;
-        ctx = new AudioContext();
-        const node = ctx.createAnalyser();
-        node.fftSize = 128;
-        node.smoothingTimeConstant = 0.78;
-        ctx.createMediaStreamSource(s).connect(node);
-        analyser.current = node;
-      })
-      .catch(() => {
-        // The generated motion below keeps running.
-      });
+    if (!stream || reduce) return;
+    const ctx = new AudioContext();
+    const node = ctx.createAnalyser();
+    node.fftSize = 128;
+    node.smoothingTimeConstant = 0.78;
+    ctx.createMediaStreamSource(stream).connect(node);
+    analyser.current = node;
     return () => {
-      cancelled = true;
       analyser.current = null;
-      stream?.getTracks().forEach((t) => t.stop());
-      void ctx?.close();
+      void ctx.close();
     };
-  }, [listening, reduce]);
+  }, [stream, reduce]);
 
   useEffect(() => {
     const setBars = (value: (i: number) => number) => {
@@ -82,9 +72,8 @@ export function VoiceOrb({
         el.setAttribute("y2", end.y);
       });
     };
-    if (!listening || reduce) {
-      setBars(() => (listening ? 0.35 : 0));
-      if (halo.current) halo.current.style.transform = "";
+    if (reduce) {
+      setBars(() => (listening ? 0.35 : 0.08));
       return;
     }
     let frame = 0;
@@ -92,20 +81,40 @@ export function VoiceOrb({
     const tick = (now: number) => {
       const node = analyser.current;
       let level = 0;
-      if (node) {
+      if (thinking) {
+        // A single soft crest travels round the ring.
+        const head = ((now / 1000) * 0.55) % 1;
+        setBars((i) => {
+          const gap = Math.abs(((i / BARS - head + 1.5) % 1) - 0.5);
+          return Math.max(0.05, 1 - gap * 7) * 0.75;
+        });
+        level = 0.12;
+      } else if (!listening) {
+        // Resting breath, so the button looks alive before it is pressed.
+        const t = now / 1000;
+        setBars((i) => 0.1 + 0.07 * Math.sin(t * 1.6 + i * 0.35));
+        level = 0.08 + 0.05 * Math.sin(t * 1.6);
+      } else if (node) {
         const data = new Uint8Array(node.frequencyBinCount);
         node.getByteFrequencyData(data);
         setBars((i) => {
           const mirrored = i < half ? i : BARS - 1 - i;
           const v = (data[2 + Math.floor((mirrored / half) * 40)] ?? 0) / 255;
           level += v;
-          return Math.min(1, v * 1.25);
+          return Math.min(1, 0.08 + v * 1.4);
         });
         level /= BARS;
       } else {
         const t = now / 1000;
         const swell = 0.45 + 0.3 * Math.sin(t * 2.1) + 0.15 * Math.sin(t * 5.3);
-        setBars((i) => Math.max(0.06, swell * (0.5 + 0.5 * Math.sin(t * 6 + i * 0.55)) * (0.6 + 0.4 * Math.sin(i * 1.7 + t * 3))));
+        setBars((i) =>
+          Math.max(
+            0.06,
+            swell *
+              (0.5 + 0.5 * Math.sin(t * 6 + i * 0.55)) *
+              (0.6 + 0.4 * Math.sin(i * 1.7 + t * 3)),
+          ),
+        );
         level = swell * 0.5;
       }
       if (halo.current) halo.current.style.transform = `scale(${(1 + level * 0.9).toFixed(3)})`;
@@ -113,19 +122,41 @@ export function VoiceOrb({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [listening, reduce]);
+  }, [listening, thinking, reduce]);
 
   return (
-    <div className="relative mx-auto flex aspect-square w-52 items-center justify-center sm:w-60">
+    <div
+      className={cn(
+        "relative mx-auto flex aspect-square w-64 items-center justify-center sm:w-72",
+        className,
+      )}
+    >
       <svg aria-hidden viewBox="0 0 320 320" className="absolute inset-0 h-full w-full">
         <defs>
-          <linearGradient id="orb-bars" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="320" y2="320">
+          <linearGradient
+            id="orb-bars"
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="0"
+            x2="320"
+            y2="320"
+          >
             <stop offset="0" stopColor="var(--lavender)" />
-            <stop offset="0.5" stopColor="var(--indigo)" />
+            <stop
+              offset="0.5"
+              stopColor="color-mix(in oklab, var(--indigo) 60%, var(--lavender))"
+            />
             <stop offset="1" stopColor="var(--peach)" />
           </linearGradient>
         </defs>
-        <circle cx={CENTER} cy={CENTER} r={INNER - 6} fill="none" stroke="currentColor" strokeOpacity="0.12" />
+        <circle
+          cx={CENTER}
+          cy={CENTER}
+          r={INNER - 6}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.12"
+        />
         {SPOKES.map((spoke, i) => {
           const from = point(spoke, INNER);
           const to = point(spoke, INNER + MIN_LEN);
@@ -142,7 +173,7 @@ export function VoiceOrb({
               stroke="url(#orb-bars)"
               strokeWidth="3.2"
               strokeLinecap="round"
-              opacity={listening ? 1 : 0.55}
+              opacity={listening || thinking ? 1 : 0.7}
             />
           );
         })}
@@ -159,13 +190,17 @@ export function VoiceOrb({
         type="button"
         onClick={onToggle}
         disabled={disabled}
-        aria-label={listening ? "Stop listening" : "Start listening"}
+        aria-label={listening ? "Stop listening" : (label ?? "Start listening")}
         className={cn(
-          "relative flex h-24 w-24 items-center justify-center rounded-full shadow-lift transition-[transform,background-color,color] duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-40 sm:h-28 sm:w-28",
+          "relative flex h-28 w-28 items-center justify-center rounded-full shadow-lift transition-[transform,background-color,color] duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:opacity-40 sm:h-32 sm:w-32",
           listening ? "bg-expense text-primary-foreground" : "voice-core text-foreground",
         )}
       >
-        {listening ? <Square className="h-9 w-9 rounded-md fill-current" /> : <Mic className="h-11 w-11" strokeWidth={1.6} />}
+        {listening ? (
+          <Square className="h-9 w-9 rounded-md fill-current" />
+        ) : (
+          <Mic className="h-11 w-11" strokeWidth={1.6} />
+        )}
       </button>
     </div>
   );

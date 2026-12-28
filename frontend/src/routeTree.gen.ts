@@ -17,6 +17,7 @@ import { Route as WorkspaceReportsRouteImport } from './routes/_workspace/report
 import { Route as WorkspaceTrackRouteImport } from './routes/_workspace/track'
 import { Route as WorkspacePartiesIndexRouteImport } from './routes/_workspace/parties.index'
 import { Route as WorkspacePartiesIdRouteImport } from './routes/_workspace/parties.$id'
+import { Route as ApiVoicewalletActionRouteImport } from './routes/api/voicewallet.$action'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,6 +58,11 @@ const WorkspacePartiesIdRoute = WorkspacePartiesIdRouteImport.update({
   path: '/parties/$id',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const ApiVoicewalletActionRoute = ApiVoicewalletActionRouteImport.update({
+  id: '/api/voicewallet/$action',
+  path: '/api/voicewallet/$action',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof WorkspaceReportsRoute
   '/track': typeof WorkspaceTrackRoute
   '/parties/$id': typeof WorkspacePartiesIdRoute
+  '/api/voicewallet/$action': typeof ApiVoicewalletActionRoute
   '/parties/': typeof WorkspacePartiesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/reports': typeof WorkspaceReportsRoute
   '/track': typeof WorkspaceTrackRoute
   '/parties/$id': typeof WorkspacePartiesIdRoute
+  '/api/voicewallet/$action': typeof ApiVoicewalletActionRoute
   '/parties': typeof WorkspacePartiesIndexRoute
 }
 export interface FileRoutesById {
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/_workspace/reports': typeof WorkspaceReportsRoute
   '/_workspace/track': typeof WorkspaceTrackRoute
   '/_workspace/parties/$id': typeof WorkspacePartiesIdRoute
+  '/api/voicewallet/$action': typeof ApiVoicewalletActionRoute
   '/_workspace/parties/': typeof WorkspacePartiesIndexRoute
 }
 export interface FileRouteTypes {
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/track'
     | '/parties/$id'
+    | '/api/voicewallet/$action'
     | '/parties/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/track'
     | '/parties/$id'
+    | '/api/voicewallet/$action'
     | '/parties'
   id:
     | '__root__'
@@ -115,12 +126,14 @@ export interface FileRouteTypes {
     | '/_workspace/reports'
     | '/_workspace/track'
     | '/_workspace/parties/$id'
+    | '/api/voicewallet/$action'
     | '/_workspace/parties/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   WorkspaceRoute: typeof WorkspaceRouteWithChildren
+  ApiVoicewalletActionRoute: typeof ApiVoicewalletActionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -181,6 +194,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacePartiesIdRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/api/voicewallet/$action': {
+      id: '/api/voicewallet/$action'
+      path: '/api/voicewallet/$action'
+      fullPath: '/api/voicewallet/$action'
+      preLoaderRoute: typeof ApiVoicewalletActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -209,6 +229,7 @@ const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
+  ApiVoicewalletActionRoute: ApiVoicewalletActionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

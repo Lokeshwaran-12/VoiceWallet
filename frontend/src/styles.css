@@ -88,19 +88,28 @@
   --color-peach: var(--peach);
   --color-sky: var(--sky);
   --color-lavender: var(--lavender);
+  --color-whatsapp: var(--whatsapp);
   --color-navy: var(--navy);
   --color-navy-foreground: var(--navy-foreground);
   --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --shadow-soft: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent),
+  --shadow-soft:
+    0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent),
     0 12px 32px -16px color-mix(in oklab, var(--foreground) 18%, transparent);
-  --shadow-lift: 0 2px 4px color-mix(in oklab, var(--foreground) 6%, transparent),
+  --shadow-lift:
+    0 2px 4px color-mix(in oklab, var(--foreground) 6%, transparent),
     0 28px 60px -24px color-mix(in oklab, var(--foreground) 30%, transparent);
   --animate-marquee: marquee 38s linear infinite;
   --animate-wave: wave 1.1s ease-in-out infinite;
   --animate-ring: ring 2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
   --animate-scan: scan 1.8s ease-in-out infinite;
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-sweep: sweep 1.6s ease-in-out infinite;
+  --animate-tide: tide 5s linear infinite;
+  --animate-lane: lane 1.4s linear infinite;
+  --animate-idle: idle 0.5s ease-in-out infinite;
+  --animate-ringing: ringing 0.9s ease-in-out infinite;
+  --animate-urgent: urgent 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
   --animate-grow: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -143,6 +152,7 @@
   --lavender: oklch(0.77 0.09 300);
   --navy: oklch(0.21 0.04 265);
   --navy-foreground: oklch(0.97 0.012 78);
+  --whatsapp: oklch(0.5 0.115 155);
   --chart-1: var(--income);
   --chart-2: var(--sky);
   --chart-3: var(--peach);
@@ -211,6 +221,59 @@
   }
 }
 
+@keyframes sweep {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+@keyframes tide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes lane {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+@keyframes idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes ringing {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(-14deg);
+  }
+  20%,
+  40% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes urgent {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--expense) 60%, transparent);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
@@ -249,14 +312,22 @@
 }
 
 @utility voice-panel {
-  background: linear-gradient(to bottom, color-mix(in oklab, var(--lavender) 38%, var(--background)), var(--background) 62%);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--lavender) 38%, var(--background)),
+    var(--background) 62%
+  );
 }
 
 @utility voice-veil {
   background: linear-gradient(
     to bottom,
-    color-mix(in oklab, color-mix(in oklab, var(--lavender) 45%, var(--background)) 86%, transparent),
-    color-mix(in oklab, var(--background) 93%, transparent) 58%
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--lavender) 45%, var(--background)) 78%,
+      transparent
+    ),
+    color-mix(in oklab, var(--background) 84%, transparent) 58%
   );
   backdrop-filter: blur(28px);
 }
@@ -271,7 +342,11 @@
 }
 
 @utility voice-core {
-  background: radial-gradient(circle at 50% 35%, var(--card) 55%, color-mix(in oklab, var(--peach) 22%, var(--card)));
+  background: radial-gradient(
+    circle at 50% 35%,
+    var(--card) 55%,
+    color-mix(in oklab, var(--peach) 22%, var(--card))
+  );
 }
 
 @utility voice-text {
@@ -283,6 +358,52 @@
   );
   background-clip: text;
   color: transparent;
+}
+
+/* Light passing over a placeholder or a line of text while something is being worked out. */
+@utility sheen {
+  background-image: linear-gradient(
+    100deg,
+    transparent 35%,
+    color-mix(in oklab, var(--navy-foreground) 55%, transparent) 50%,
+    transparent 65%
+  );
+  background-size: 220% 100%;
+  animation: var(--animate-sweep);
+}
+
+@utility sheen-text {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--navy-foreground) 55%, transparent) 35%,
+    var(--peach) 50%,
+    color-mix(in oklab, var(--navy-foreground) 55%, transparent) 65%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-sweep);
+}
+
+/* Long lists: groups off screen are not laid out or painted until they are near. */
+@utility lazy-paint {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+
+@utility flip-scene {
+  perspective: 1400px;
+}
+@utility flip-body {
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@utility flip-face {
+  backface-visibility: hidden;
 }
 
 @utility marquee-mask {

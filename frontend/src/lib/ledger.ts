@@ -28,20 +28,26 @@ export function totals(txns: Transaction[]) {
   return { received, paid, net: received - paid };
 }
 
-function inMonth(t: Transaction, now: Date): boolean {
+export function inMonth(t: Transaction, now: Date): boolean {
   const d = new Date(t.timestamp);
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
 }
 
 export function filterTransactions(
   txns: Transaction[],
-  opts: { type: TxnFilter; period: Period; search: string },
+  opts: { type: TxnFilter; period: Period; search: string; from?: string; to?: string },
   now = new Date(),
 ): Transaction[] {
   const q = opts.search.trim().toLowerCase();
+  const ranged = Boolean(opts.from || opts.to);
   return byNewest(
     txns.filter((t) => {
-      if (opts.period === "this_month" && !inMonth(t, now)) return false;
+      // Chosen dates replace the month filter, so a range can reach into earlier months.
+      if (ranged) {
+        const day = dayKey(new Date(t.timestamp));
+        if (opts.from && day < opts.from) return false;
+        if (opts.to && day > opts.to) return false;
+      } else if (opts.period === "this_month" && !inMonth(t, now)) return false;
       if (opts.type === "unpaid" && t.status !== "unpaid") return false;
       if ((opts.type === "income" || opts.type === "expense") && t.type !== opts.type) return false;
       if (!q) return true;
@@ -82,7 +88,8 @@ export function healthScore(txns: Transaction[], now = new Date()): HealthScore 
   const rate = (received - paid) / received;
   const score = Math.round(Math.min(10, Math.max(0, 5 + rate * 10)) * 10) / 10;
   const cats = new Map<string, number>();
-  for (const t of month) if (t.type === "expense") cats.set(t.category, (cats.get(t.category) ?? 0) + t.amount);
+  for (const t of month)
+    if (t.type === "expense") cats.set(t.category, (cats.get(t.category) ?? 0) + t.amount);
   const top = [...cats.entries()].sort((a, b) => b[1] - a[1])[0];
   const topShare = top && paid > 0 ? Math.round((top[1] / paid) * 100) : 0;
   const note =
@@ -240,7 +247,9 @@ export function insights(report: MonthReport): string[] {
   if (report.topCategory && report.expenses > 0) {
     const top = report.categoryBreakdown[0];
     const pct = top ? Math.round((top.amount / report.expenses) * 100) : 0;
-    lines.push(`${report.topCategory} is where most of your money goes, at ${pct}% of everything spent.`);
+    lines.push(
+      `${report.topCategory} is where most of your money goes, at ${pct}% of everything spent.`,
+    );
   }
   if (report.toCollect > 0 || report.toPay > 0) {
     lines.push(
@@ -250,4 +259,39 @@ export function insights(report: MonthReport): string[] {
     lines.push(`All ${report.count} entries this month are settled. Nothing is pending.`);
   }
   return lines;
+}
+
+export interface Reminder {
+  name: string;
+  phone?: string;
+  amount: number;
+  /** Whole days since the oldest entry this person has not settled. */
+  days: number;
+}
+
+/** Money still owed after this many days counts as overdue. */
+export const OVERDUE_DAYS = 7;
+
+/** People who still owe money, the longest wait first. */
+export function owedReminders(parties: Party[], txns: Transaction[], now = new Date()): Reminder[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return parties
+    .flatMap((party) => {
+      const open = partyTransactions(txns, party.name).filter(
+        (t) => t.type === "income" && t.status === "unpaid",
+      );
+      const oldest = open[open.length - 1];
+      if (!oldest) return [];
+      const d = new Date(oldest.timestamp);
+      const since = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      return [
+        {
+          name: party.name,
+          ...(party.phone ? { phone: party.phone } : {}),
+          amount: open.reduce((s, t) => s + t.amount, 0),
+          days: Math.max(0, Math.round((today - since) / 86_400_000)),
+        },
+      ];
+    })
+    .sort((a, b) => b.days - a.days);
 }

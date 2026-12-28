@@ -1,15 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Phone } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PartyAvatar } from "@/components/app/PartyAvatar";
+import { useTools } from "@/components/app/tools";
 import { useRecorder } from "@/components/app/recorder";
 import { EmptyState, TransactionRow } from "@/components/app/TransactionRow";
 import { CountUp } from "@/components/site/CountUp";
 import { Input } from "@/components/ui/input";
 import { inr } from "@/lib/format";
-import { enrichParties, partyTransactions } from "@/lib/ledger";
+import {
+  enrichParties,
+  formatDateLabel,
+  groupByDate,
+  owedReminders,
+  partyTransactions,
+} from "@/lib/ledger";
 import { setPartyPhone, useHydrated, useLedger } from "@/lib/store";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -30,6 +37,7 @@ function PartyDetail() {
   const { parties, transactions } = useLedger();
   const hydrated = useHydrated();
   const { open } = useRecorder();
+  const { call } = useTools();
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState("");
 
@@ -49,7 +57,10 @@ function PartyDetail() {
         {back}
         <div className={card}>
           {hydrated ? (
-            <EmptyState title="Party not found" hint="It may have been removed, or the link is wrong." />
+            <EmptyState
+              title="Party not found"
+              hint="It may have been removed, or the link is wrong."
+            />
           ) : (
             <div className="h-64 animate-pulse" aria-label="Loading party" />
           )}
@@ -58,7 +69,8 @@ function PartyDetail() {
     );
   }
 
-  const list = partyTransactions(transactions, party.name);
+  const days = groupByDate(partyTransactions(transactions, party.name));
+  const reminder = owedReminders([party], transactions)[0];
 
   const savePhone = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +88,13 @@ function PartyDetail() {
     <>
       {back}
       <div className="flex flex-wrap items-center gap-5">
-        <PartyAvatar name={party.name} large />
+        <PartyAvatar
+          name={party.name}
+          large
+          balance={
+            party.to_collect > party.to_pay ? "owes_you" : party.to_pay > 0 ? "you_owe" : "settled"
+          }
+        />
         <div className="min-w-0 flex-1">
           <h1 className="display truncate text-5xl sm:text-6xl">{party.name}</h1>
           {party.phone ? (
@@ -113,6 +131,15 @@ function PartyDetail() {
             </form>
           )}
         </div>
+        {reminder && (
+          <button
+            type="button"
+            onClick={() => call(reminder)}
+            className={cn(btnPrimary, "group h-12 rounded-full bg-income")}
+          >
+            <Phone className="h-4 w-4 group-hover:animate-ringing" /> Remind {party.name}
+          </button>
+        )}
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -122,11 +149,13 @@ function PartyDetail() {
             <CountUp value={party.total_sales} format={inr} />
           </p>
           <p className="mt-1 text-sm text-income/80">
-            {party.to_collect > 0 ? `${inr(party.to_collect)} still to collect` : "Nothing to collect"}
+            {party.to_collect > 0
+              ? `${inr(party.to_collect)} still to collect`
+              : "Nothing to collect"}
           </p>
         </div>
         <div className="rounded-2xl bg-expense-soft p-6">
-          <p className="text-sm font-medium text-expense">Expenses</p>
+          <p className="text-sm font-medium text-expense">Money out</p>
           <p className="display mt-2 text-5xl text-expense">
             <CountUp value={party.total_expenses} format={inr} />
           </p>
@@ -136,27 +165,56 @@ function PartyDetail() {
         </div>
       </div>
 
-      <h2 className="eyebrow mb-2 mt-10 px-1">Entries with {party.name}</h2>
-      <div className={cn(card, "overflow-hidden")}>
-        {list.length === 0 ? (
+      <h2 className="display mt-12 text-3xl">Your story with {party.name}</h2>
+      {days.length === 0 ? (
+        <div className={cn(card, "mt-4")}>
           <EmptyState
             title="No entries yet"
             hint={`Mention ${party.name} by name while recording and the entry will show up here.`}
           >
-            <button type="button" className={btnPrimary} onClick={() => open(`Received 500 from ${party.name}`)}>
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={() => open(`Received 500 from ${party.name}`)}
+            >
               Record an entry
             </button>
           </EmptyState>
-        ) : (
-          <ul>
-            <AnimatePresence initial={false}>
-              {list.map((t) => (
-                <TransactionRow key={t.id} transaction={t} />
-              ))}
-            </AnimatePresence>
-          </ul>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ol className="relative mt-5 space-y-6 pl-8 sm:pl-10">
+          <motion.span
+            aria-hidden
+            initial={{ scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ duration: 0.9, ease: "easeOut" }}
+            className="absolute top-3 bottom-3 left-[9px] w-0.5 origin-top bg-border sm:left-[11px]"
+          />
+          {days.map((day) => (
+            <li key={day.date} className="relative">
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-1.5 -left-8 h-5 w-5 rounded-full border-4 border-background sm:-left-10 sm:h-6 sm:w-6",
+                  day.items.some((t) => t.status === "unpaid")
+                    ? "bg-amber"
+                    : day.net >= 0
+                      ? "bg-income"
+                      : "bg-expense",
+                )}
+              />
+              <h3 className="mb-2 font-medium">{formatDateLabel(day.date)}</h3>
+              <ul className={cn(card, "overflow-hidden")}>
+                <AnimatePresence>
+                  {day.items.map((t, i) => (
+                    <TransactionRow key={t.id} transaction={t} index={i} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
     </>
   );
 }

@@ -20,6 +20,27 @@ export const LANGUAGES: Language[] = [
   { code: "or", label: "Odia", native: "ଓଡ଼ିଆ", script: "ଓ", speech: "or-IN" },
 ];
 
+/** The Indian scripts, without English. */
+export const INDIAN_LANGUAGES = LANGUAGES.filter((l) => l.code !== "en");
+
+const GREETINGS: Record<string, string> = {
+  en: "Namaste",
+  hi: "नमस्ते",
+  ta: "வணக்கம்",
+  te: "నమస్కారం",
+  kn: "ನಮಸ್ಕಾರ",
+  ml: "നമസ്കാരം",
+  mr: "नमस्कार",
+  bn: "নমস্কার",
+  gu: "નમસ્તે",
+  pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ",
+  or: "ନମସ୍କାର",
+};
+
+export function greeting(code: string): string {
+  return GREETINGS[code] ?? "Namaste";
+}
+
 export const DEFAULT_LANGUAGE = "en";
 
 export function getLanguage(code: string): Language {
