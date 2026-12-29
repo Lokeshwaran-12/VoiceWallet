@@ -43,9 +43,6 @@ export function WalletAI({
   onOpenChange: (open: boolean) => void;
 }) {
   const reduce = useReducedMotion();
-  const at = `${Math.round(origin.x)}px ${Math.round(origin.y)}px`;
-  const hidden = reduce ? { opacity: 0 } : { clipPath: `circle(0px at ${at})`, opacity: 1 };
-  const shown = reduce ? { opacity: 1 } : { clipPath: `circle(150vmax at ${at})`, opacity: 1 };
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -53,10 +50,10 @@ export function WalletAI({
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Content forceMount asChild>
               <motion.div
-                initial={hidden}
-                animate={shown}
-                exit={hidden}
-                transition={{ duration: reduce ? 0.15 : 0.6, ease: [0.5, 0, 0.15, 1] }}
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 16 }}
+                transition={{ duration: reduce ? 0.15 : 0.35, ease: [0.2, 0.8, 0.2, 1] }}
                 className="voice-veil fixed inset-0 z-50 overflow-y-auto outline-hidden"
               >
                 <Assistant />
