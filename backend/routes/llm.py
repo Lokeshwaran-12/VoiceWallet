@@ -26,17 +26,15 @@ async def extract(req: ExtractRequest):
     if isinstance(prism_result, Exception):
         prism_result = None
 
-    # Step 2: If Gemini returned items, validate each with Prism
-    validated_items = []
-    for item in (items if isinstance(items, list) else []):
+    # Step 2: Validate all items in PARALLEL (not one-by-one)
+    async def safe_validate(item):
         try:
-            validation = await validate_transaction(item)
-            validated_items.append({
-                **item,
-                "validation": validation,
-            })
+            return {**item, "validation": await validate_transaction(item)}
         except Exception:
-            validated_items.append({**item, "validation": None})
+            return {**item, "validation": None}
+
+    raw_items = items if isinstance(items, list) else []
+    validated_items = list(await asyncio.gather(*[safe_validate(i) for i in raw_items]))
 
     return {
         "items": validated_items,

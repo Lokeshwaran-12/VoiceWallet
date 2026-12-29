@@ -55,8 +55,8 @@ export function useRecorder() {
 
 type Stage = "transcribing" | "extracting" | "reading";
 const STAGE_TEXT: Record<Stage, string> = {
-  transcribing: "Transcribing with Saaras…",
-  extracting: "Extracting with Gemini…",
+  transcribing: "Listening…",
+  extracting: "Understanding your entries…",
   reading: "Picking out each entry…",
 };
 

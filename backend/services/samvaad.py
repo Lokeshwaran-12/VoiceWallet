@@ -99,7 +99,7 @@ async def trigger_outbound_call(
             "user_phone_number": phone_number,
         },
         "webhook_config": {
-            "url": f"https://fed-announced-servers-guards.trycloudflare.com/api/reminder/samvaad-webhook",
+            "url": f"{os.getenv('BACKEND_URL', 'https://coterminous-prebarbarous-zora.ngrok-free.dev')}/api/reminder/samvaad-webhook",
             "metadata": {
                 "party_name": party_name,
                 "transaction_ids": ",".join(transaction_ids or []),

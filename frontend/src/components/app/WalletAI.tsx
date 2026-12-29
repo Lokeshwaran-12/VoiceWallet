@@ -4,11 +4,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { VoiceOrb } from "@/components/app/VoiceOrb";
 import { Input } from "@/components/ui/input";
-import { ask, serverReady } from "@/lib/api";
+import { direct, directReady } from "@/lib/api";
+import { SERVER_URL } from "@/lib/server-address";
 import { answer, detectIntent, exampleQuestions, type Intent } from "@/lib/assistant";
 import { getLanguage } from "@/lib/languages";
 import { speak } from "@/lib/speech";
-import { useLedger } from "@/lib/store";
+import { getUser, useLedger } from "@/lib/store";
 import { useVoiceCapture } from "@/lib/voice";
 
 export interface Origin {
@@ -83,7 +84,7 @@ function Assistant() {
 
   useEffect(() => {
     alive.current = true;
-    void serverReady().then((up) => alive.current && setConnected(up));
+    void directReady().then((up) => alive.current && setConnected(up));
     return () => {
       alive.current = false;
       player.current?.pause();
@@ -108,6 +109,23 @@ function Assistant() {
     play(x);
   };
 
+  /** Show text immediately, then fetch audio in background */
+  const addWithLazyAudio = (question: string, reply: string, langCode: string) => {
+    const entry: Omit<Exchange, "id"> = { question, reply, local: false };
+    add(entry);  // show text right away
+    // fetch audio in background
+    void direct<{ audio?: string }>("/api/agent/speak", "POST", {
+      text: reply,
+      language_code: langCode,
+    }).then((d) => {
+      if (!alive.current || !d.audio) return;
+      player.current?.pause();
+      const audio = new Audio(`data:audio/wav;base64,${d.audio}`);
+      player.current = audio;
+      audio.play().catch(() => {});
+    }).catch(() => {});
+  };
+
   const past = () => history.slice(-4).map((h) => ({ question: h.question, answer: h.reply }));
 
   const fallback = (question: string, intent?: Intent) =>
@@ -120,7 +138,7 @@ function Assistant() {
     setNote("");
     setThinking(true);
     try {
-      const data = await ask<ServerAnswer>("ask", {
+      const data = await direct<ServerAnswer>("/api/agent/ask", "POST", {
         question: text,
         transactions,
         tracks,
@@ -128,12 +146,12 @@ function Assistant() {
         conversation_history: past(),
       });
       if (!data.answer) throw new Error("No answer");
-      add({
-        question: text,
-        reply: data.answer,
-        local: false,
-        ...(data.audio ? { audio: data.audio } : {}),
-      });
+      if (data.audio) {
+        add({ question: text, reply: data.answer, local: false, audio: data.audio });
+      } else {
+        // Text ready, audio still generating — show immediately, fetch audio async
+        addWithLazyAudio(text, data.answer, data.language_code ?? lang.speech);
+      }
     } catch {
       fallback(text, intent);
     } finally {
@@ -153,7 +171,14 @@ function Assistant() {
         form.append("tracks", JSON.stringify(tracks));
         form.append("language_code", lang.speech);
         form.append("conversation_history", JSON.stringify(past()));
-        const data = await ask<ServerAnswer>("ask-voice", form);
+        const user = getUser();
+        const res = await fetch(`${SERVER_URL}/api/agent/ask-voice`, {
+          method: "POST",
+          headers: user ? { "X-User": user } : {},
+          body: form,
+        });
+        if (!res.ok) throw new Error(`ask-voice ${res.status}`);
+        const data = await res.json() as ServerAnswer;
         if (!data.answer) throw new Error("No answer");
         add({
           question: data.question || "Your question",

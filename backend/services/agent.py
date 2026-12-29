@@ -64,7 +64,7 @@ VoiceWallet is a voice-first expense tracker that works in 10 Indian languages (
 ## RULES
 - Keep answers SHORT (2-3 sentences max)
 - Use ₹ symbol for amounts, format with commas (₹1,300 not ₹1.300)
-- Respond in the SAME language as the question (Tamil → Tamil, Hindi → Hindi, etc.)
+- LANGUAGE: You will be told exactly which language to respond in. Follow that instruction strictly.
 - Be conversational and warm — like a helpful friend who knows finance
 - If data is not available, encourage the user to record entries
 - Round amounts to nearest rupee
@@ -163,6 +163,29 @@ LANG_NORMALIZE = {
     "bn": "bn-IN", "gu": "gu-IN", "mr": "mr-IN", "pa": "pa-IN",
 }
 
+# Unicode ranges for Indian script detection
+SCRIPT_RANGES = [
+    (0x0900, 0x097F, "hi-IN"),   # Devanagari → Hindi/Marathi
+    (0x0B80, 0x0BFF, "ta-IN"),   # Tamil
+    (0x0C00, 0x0C7F, "te-IN"),   # Telugu
+    (0x0D00, 0x0D7F, "ml-IN"),   # Malayalam
+    (0x0C80, 0x0CFF, "kn-IN"),   # Kannada
+    (0x0980, 0x09FF, "bn-IN"),   # Bengali
+    (0x0A80, 0x0AFF, "gu-IN"),   # Gujarati
+    (0x0A00, 0x0A7F, "pa-IN"),   # Gurmukhi/Punjabi
+    (0x0B00, 0x0B7F, "or-IN"),   # Odia
+]
+
+def detect_language(text: str) -> str | None:
+    """Detect language from script used in question. Returns None if only ASCII (English)."""
+    for ch in text:
+        cp = ord(ch)
+        for start, end, lang in SCRIPT_RANGES:
+            if start <= cp <= end:
+                return lang
+    return None  # ASCII / English
+
+
 async def ask_agent(
     question: str,
     transactions: list,
@@ -171,7 +194,13 @@ async def ask_agent(
     tracks: list | None = None,
 ) -> dict:
     language_code = LANG_NORMALIZE.get(language_code, language_code)
-    context = build_context(transactions)
+    # Auto-detect language from the question itself — overrides user's setting
+    detected = detect_language(question)
+    if detected:
+        language_code = detected          # Tamil chars → ta-IN, Hindi chars → hi-IN
+    elif not any(c for c in question if ord(c) > 127):
+        language_code = "en-IN"          # Pure ASCII → always respond in English
+    context = build_context(transactions[:30])  # limit to 30 most recent → smaller prompt
     tracks_context = build_tracks_context(tracks or [])
     today_str = datetime.now().strftime("%d %B %Y")
 
@@ -196,12 +225,17 @@ User question: {question}"""
     # Step 1: Token Factory (sarvam-105b) to generate answer
     answer_text = await _ask_token_factory(prompt, language_code)
 
-    # Step 2: Mayura to translate if language is not English
-    if language_code not in ("en-IN", "en-US") and answer_text:
+    # Step 2: Mayura translation (skip for English)
+    needs_translation = language_code not in ("en-IN", "en-US")
+    if needs_translation and answer_text:
         answer_text = await _translate_answer(answer_text, language_code)
 
-    # Step 3: Bulbul TTS to convert answer to speech
-    audio_b64 = await _speak_answer(answer_text, language_code)
+    # Step 3: Bulbul TTS — run with tight timeout so text isn't delayed by slow audio
+    import asyncio
+    try:
+        audio_b64 = await asyncio.wait_for(_speak_answer(answer_text, language_code), timeout=4.0)
+    except (asyncio.TimeoutError, Exception):
+        audio_b64 = None   # text still returned; frontend falls back to browser TTS
 
     return {
         "answer": answer_text,
@@ -212,12 +246,16 @@ User question: {question}"""
 
 async def _ask_token_factory(prompt: str, language_code: str) -> str:
     lang_instruction = {
-        "hi-IN": "Respond in Hindi.",
-        "ta-IN": "Respond in Tamil.",
-        "te-IN": "Respond in Telugu.",
-        "ml-IN": "Respond in Malayalam.",
-        "kn-IN": "Respond in Kannada.",
-    }.get(language_code, "Respond in English.")
+        "hi-IN": "IMPORTANT: You MUST respond ONLY in Hindi. Do not use any other language.",
+        "ta-IN": "IMPORTANT: You MUST respond ONLY in Tamil. Do not use any other language.",
+        "te-IN": "IMPORTANT: You MUST respond ONLY in Telugu. Do not use any other language.",
+        "ml-IN": "IMPORTANT: You MUST respond ONLY in Malayalam. Do not use any other language.",
+        "kn-IN": "IMPORTANT: You MUST respond ONLY in Kannada. Do not use any other language.",
+        "mr-IN": "IMPORTANT: You MUST respond ONLY in Marathi. Do not use any other language.",
+        "bn-IN": "IMPORTANT: You MUST respond ONLY in Bengali. Do not use any other language.",
+        "gu-IN": "IMPORTANT: You MUST respond ONLY in Gujarati. Do not use any other language.",
+        "pa-IN": "IMPORTANT: You MUST respond ONLY in Punjabi. Do not use any other language.",
+    }.get(language_code, "IMPORTANT: You MUST respond ONLY in English. Do not use Tamil, Hindi, or any other language.")
 
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(

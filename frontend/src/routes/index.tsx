@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookCheck,
@@ -14,6 +14,7 @@ import { useState } from "react";
 import homeArt from "@/assets/voicewallet-home.webp.asset.json";
 import shopArt from "@/assets/voicewallet-shop.webp.asset.json";
 import studentArt from "@/assets/voicewallet-student.webp.asset.json";
+import { Onboarding, needsOnboarding } from "@/components/app/Onboarding";
 import { FeatureCards } from "@/components/site/FeatureCards";
 import { Kolam } from "@/components/site/Kolam";
 import { LetterRain } from "@/components/site/LetterRain";
@@ -132,17 +133,34 @@ const PEOPLE = [
 
 function Landing() {
   const [banner, setBanner] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const navigate = useNavigate();
+
+  const goToApp = () => {
+    if (needsOnboarding()) {
+      setShowOnboarding(true);
+    } else {
+      void navigate({ to: "/dashboard" });
+    }
+  };
+
   return (
     <div className="overflow-x-clip">
+      {showOnboarding && (
+        <Onboarding
+          onDone={() => { setShowOnboarding(false); void navigate({ to: "/dashboard" }); }}
+          onClose={() => setShowOnboarding(false)}
+        />
+      )}
       <AnimatePresence initial={false}>
         {banner && (
           <motion.div exit={{ height: 0 }} className="overflow-hidden bg-navy text-navy-foreground">
             <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-1 text-sm sm:px-8">
               <p className="truncate text-center">
                 New Year goal: save more in 2027.{" "}
-                <Link to="/dashboard" className="underline underline-offset-4">
+                <button type="button" onClick={goToApp} className="underline underline-offset-4">
                   Try it now
-                </Link>
+                </button>
               </p>
               <button
                 type="button"
@@ -180,9 +198,9 @@ function Landing() {
               </a>
             ))}
           </nav>
-          <Link to="/dashboard" className={btnPrimary}>
+          <button type="button" onClick={goToApp} className={btnPrimary}>
             Open app <ArrowRight className="h-4 w-4" />
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -200,7 +218,7 @@ function Landing() {
               </p>
             </Reveal>
             <Reveal delay={0.45} y={16}>
-              <SpeakLink className="mt-7">Start speaking</SpeakLink>
+              <SpeakLink className="mt-7" onClick={goToApp}>Start speaking</SpeakLink>
             </Reveal>
             <Reveal delay={0.6} y={40} className="mt-9">
               <VoiceStage />
@@ -284,7 +302,7 @@ function Landing() {
               <p className="mx-auto mt-6 max-w-md text-lg">
                 Tap the mic and say the first thing you spent or earned today.
               </p>
-              <SpeakLink className="mt-9">Start speaking your expenses</SpeakLink>
+              <SpeakLink className="mt-9" onClick={goToApp}>Start speaking your expenses</SpeakLink>
             </Reveal>
           </div>
         </section>
@@ -316,10 +334,11 @@ function Landing() {
   );
 }
 
-function SpeakLink({ children, className }: { children: string; className?: string }) {
+function SpeakLink({ children, className, onClick }: { children: string; className?: string; onClick?: () => void }) {
   return (
-    <Link
-      to="/dashboard"
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
         "group inline-flex h-16 items-center gap-3.5 rounded-full bg-navy pr-7 pl-2 text-lg font-medium text-navy-foreground transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
         className,
@@ -329,7 +348,7 @@ function SpeakLink({ children, className }: { children: string; className?: stri
         <Mic className="h-5 w-5 transition-transform duration-300 group-hover:scale-125" />
       </span>
       {children}
-    </Link>
+    </button>
   );
 }
 

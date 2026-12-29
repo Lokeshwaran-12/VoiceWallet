@@ -15,40 +15,45 @@ TOKEN_FACTORY_API_KEY = os.getenv("TOKEN_FACTORY_API_KEY") or SARVAM_API_KEY
 SARVAM_FALLBACK_MODEL = "sarvam-105b-conversations"
 
 EXTRACT_PROMPT = """Extract all transactions from this Indian language text.
-Return ONLY a JSON array (not an object). Each item must have these exact fields:
-type (expense or income), item, amount, category, payment_method, party, original_text, date_hint, plan
+Return ONLY a JSON array. Each item must have these exact fields:
+type, item, amount, category, payment_method, party, status, original_text, date_hint, plan
 
-Rules:
-- "X ne diya" or "X paid" or "X se mila" → income, party = X
-- "X liya" or "X kharida" → expense
+Rules for type + status:
+- Completed expense (chai liya, auto diya, paid rent) → type: expense, status: paid
+- Completed income (salary mila, Raju ne diya, sold saris) → type: income, status: paid
+- Someone OWES ME money (X enaku tharananum, X should give me, X owes me, X kitta panam vaanga poren) → type: income, status: unpaid, plan: null
+  * Tamil: "X enaku N tharananum" / "X enaku kodukanum" / "X kitta panam vaanga" → income, unpaid, NO plan
+  * Hindi: "X ko dena hai mujhe" / "X se lena hai" → income, unpaid, NO plan
+- I OWE someone money for a future date (will pay X next week, X ko dena hai on 5th) → type: expense, plan: due, status: paid
+
+Rules for plan field — set ONLY for these exact cases:
+- "emi" → user is setting up a NEW monthly loan/EMI they will track ("bike loan 4200 every month on 10th")
+- "due" → I need to PAY someone on a future specific date ("will pay Raju 5000 on Dec 31")
+- "goal" → user is saving up for something ("saving 50000 for phone by June")
+- null → EVERYTHING ELSE including "X owes me", completed transactions, today's expenses
+
+CRITICAL: "X enaku tharananum" (X needs to give me) = income + unpaid + plan: null — NOT plan: due
+CRITICAL: plan: due is ONLY for expenses I need to PAY, never for money I need to COLLECT
+
 - Default payment_method is Cash
-- Return array even if only one transaction
-- category must be one of: Sales, Stock, Food, Transport, Rent, Utilities, Wages, Shopping, Bills, Entertainment, Salary, Vehicle, Family, Other
-- plan field: set ONLY for future obligations (goes to Track tab, not ledger):
-  * "emi" if monthly loan/EMI ("EMI every month", "monthly installment", "loan payment on Nth")
-  * "due" if one-time future payment ("will pay on Dec 31", "need to pay next week")
-  * "goal" if savings target ("saving for bike by June", "want to save 50000")
-  * null for all regular past/present transactions
-- For date_hint: extract any date reference from text. Use these exact values:
-  * "today" if today / aaj / innaiku / inru
-  * "yesterday" if yesterday / kal / nettru / nethe
-  * "day_before_yesterday" if two days ago / parson / munnadi
-  * "N_days_ago" (e.g. "3_days_ago") if N days ago
-  * "this_month_DD" (e.g. "this_month_15") if they say 15th this month / this month 15
-  * "YYYY_MM_DD" (e.g. "2026_11_15") if they say a specific month: Nov 15, November 15, 15th November
-  * "last_week" if last week
-  * null if no date mentioned (default to today)
-
-Month name mapping: Jan=01, Feb=02, Mar=03, Apr=04, May=05, Jun=06, Jul=07, Aug=08, Sep=09, Oct=10, Nov=11, Dec=12
+- category: Sales, Stock, Food, Transport, Rent, Utilities, Wages, Shopping, Bills, Entertainment, Salary, Vehicle, Family, Other
+- For date_hint:
+  * "today" / aaj / innaiku / inru
+  * "yesterday" / kal / nettru / nethe
+  * "day_before_yesterday" / parson / munnadi
+  * "N_days_ago" (e.g. "3_days_ago")
+  * "this_month_DD" (e.g. "this_month_15")
+  * "YYYY_MM_DD" (e.g. "2026_11_15") for specific month+day
+  * "last_week"
+  * null if no date
 
 Examples:
-- "yesterday I paid 500 for food" → date_hint: "yesterday"
-- "this month 15th I bought movie ticket 550" → date_hint: "this_month_15"
-- "November 15 petrol 100" → date_hint: "2026_11_15"
-- "15th November movie ticket" → date_hint: "2026_11_15"
-- "3 days ago petrol 100" → date_hint: "3_days_ago"
-- "nettru auto 80 diya" → date_hint: "yesterday"
-- "innaiku sabzi 150 liya" → date_hint: "today"
+- "nettru auto 80 diya" → type:expense, status:paid, date_hint:yesterday, plan:null
+- "Raju enaku 2000 tharananum" → type:income, status:unpaid, party:Raju, plan:null
+- "Monika enaku 10k tharananum" → type:income, status:unpaid, party:Monika, plan:null
+- "bike loan 4200 har mahine 10 tarikh ko" → type:expense, plan:emi, amount:4200
+- "Priya ko 5000 dena hai Dec 31 ko" → type:expense, plan:due, party:Priya
+- "50000 save karna hai bike ke liye June tak" → type:expense, plan:goal, amount:50000
 
 Transcript: {transcript}
 

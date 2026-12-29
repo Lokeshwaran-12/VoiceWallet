@@ -8,17 +8,17 @@ BASE_URL = "https://api.sarvam.ai"
 HEADERS = {"api-subscription-key": SARVAM_API_KEY}
 
 LANGUAGE_SPEAKERS = {
-    "hi-IN": "ritu_hi_conversation",
-    "ta-IN": "meenakshi_ta_narration",
-    "te-IN": "kavitha_te_conversation",
-    "ml-IN": "anagha_ml_companion",
-    "kn-IN": "chaitra_kn_conversation",
-    "en-IN": "simran_en_conversation",
-    "mr-IN": "nilesh_mr_conversation",
-    "bn-IN": "arnab_bn_conversation",
-    "gu-IN": "bhavik_gu_conversation",
-    "pa-IN": "anand_pa_conversation",
-    "or-IN": "debasish_or_narration",
+    "hi-IN": "sanchita_hi_assistant",    # Hindi — assistant voice, warm & clear
+    "ta-IN": "vijay_ta_narration",        # Tamil — clear, warm male narration
+    "te-IN": "kavitha_te_conversation",  # Telugu — natural conversation
+    "ml-IN": "anagha_ml_companion",      # Malayalam — companion, warm
+    "kn-IN": "spoorthi_kn_customer",     # Kannada — customer service, clear
+    "en-IN": "aparna_en_companion",      # English — companion, natural
+    "mr-IN": "rupali_mr_stories",        # Marathi — narrative, clear
+    "bn-IN": "arnab_bn_conversation",    # Bengali — conversational
+    "gu-IN": "bhavik_gu_conversation",   # Gujarati — conversational
+    "pa-IN": "anand_pa_conversation",    # Punjabi — conversational
+    "or-IN": "debasish_or_narration",    # Odia — narration
 }
 
 MIME_TYPES = {
@@ -65,7 +65,7 @@ async def text_to_speech(text: str, language: str = "hi-IN") -> bytes:
                 "target_language_code": language,
                 "speaker": speaker,
                 "pitch": 0,
-                "pace": 1.0,
+                "pace": 0.9,
                 "loudness": 1.5,
                 "model": "bulbul:v4-flash",
                 "enable_preprocessing": True,

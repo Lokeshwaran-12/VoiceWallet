@@ -5,7 +5,93 @@ import { dayKey, timestampFor } from "./ledger";
 import { nextMonth, planToTrack } from "./track";
 import type { DraftEntry, Party, TrackItem, Transaction } from "./types";
 
-const KEY = "voicewallet.v1";
+const KEY_PREFIX = "voicewallet.v1";
+export const USER_KEY = "voicewallet.user";
+
+/** Returns the localStorage key for a specific user's data. */
+function userKey(name: string): string {
+  return `${KEY_PREFIX}.${name}`;
+}
+
+export function getUser(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(USER_KEY) || "";
+}
+
+export function setUser(name: string) {
+  window.localStorage.setItem(USER_KEY, name);
+}
+
+export function clearUser() {
+  // Save current state before clearing so returning user gets their data back
+  const user = getUser();
+  if (user && typeof window !== "undefined") {
+    window.localStorage.setItem(userKey(user), JSON.stringify(state));
+  }
+  window.localStorage.removeItem(USER_KEY);
+  // Reset in-memory state
+  state = EMPTY;
+  loaded = false;
+  listeners.forEach((l) => l());
+}
+
+/** Switch to a different user — saves current state, loads the new user's state. */
+export function switchUser(name: string) {
+  // Save current user's state first
+  const currentUser = getUser();
+  if (currentUser && typeof window !== "undefined") {
+    window.localStorage.setItem(userKey(currentUser), JSON.stringify(state));
+  }
+  // Switch
+  setUser(name);
+  // Reset so load() reads the new user's key
+  state = EMPTY;
+  loaded = false;
+  listeners.forEach((l) => l());
+}
+
+export function loadUserData(data: {
+  transactions: Transaction[];
+  parties: Party[];
+  tracks: TrackItem[];
+  language?: string;
+}) {
+  const next: LedgerState = {
+    transactions: (data.transactions ?? []).map((t) => ({
+      ...t,
+      id: t.id ?? crypto.randomUUID(),
+      item: t.item ?? "",
+      type: t.type ?? "expense",
+      amount: Number(t.amount) || 0,
+      category: t.category ?? "",
+      payment_method: t.payment_method ?? "Cash",
+      party: t.party ?? "",
+      status: t.status ?? "paid",
+      timestamp: t.timestamp ?? new Date().toISOString(),
+      original_text: (t as Record<string, unknown>).original_text as string ?? t.item ?? "",
+    })),
+    parties: (data.parties ?? []).map((p) => ({
+      id: p.id ?? crypto.randomUUID(),
+      name: p.name ?? "",
+      phone: p.phone ?? "",
+      created_at: new Date().toISOString(),
+    })),
+    tracks: (data.tracks ?? []).map((t) => ({
+      ...t,
+      id: t.id ?? crypto.randomUUID(),
+      title: t.title ?? "",
+      amount: Number(t.amount) || 0,
+      paid: Number(t.paid) || 0,
+      date: typeof t.date === "string" && t.date ? t.date : dayKey(new Date()),
+      done: t.done ?? false,
+      direction: t.direction ?? "pay",
+      party: t.party ?? "",
+      months: Number(t.months) || 0,
+    })),
+    language: data.language || state.language,
+  };
+  commit(next);
+}
 
 export interface LedgerState {
   transactions: Transaction[];
@@ -29,11 +115,25 @@ function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const user = getUser();
+    // Try user-specific key first, fall back to old shared key for migration
+    const raw = user
+      ? (window.localStorage.getItem(userKey(user)) ?? window.localStorage.getItem(KEY_PREFIX))
+      : window.localStorage.getItem(KEY_PREFIX);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<LedgerState>;
     state = {
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      transactions: Array.isArray(parsed.transactions)
+        ? parsed.transactions.map((t) => ({
+            ...t,
+            original_text: t.original_text ?? t.item ?? "",
+            item: t.item ?? "",
+            party: t.party ?? "",
+            category: t.category ?? "",
+            payment_method: t.payment_method ?? "Cash",
+            status: t.status ?? "paid",
+          }))
+        : [],
       parties: Array.isArray(parsed.parties) ? parsed.parties : [],
       tracks: Array.isArray(parsed.tracks)
         ? parsed.tracks.map((t) => ({
@@ -51,7 +151,9 @@ function load() {
 function commit(next: LedgerState) {
   state = next;
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
+    const user = getUser();
+    const key = user ? userKey(user) : KEY_PREFIX;
+    window.localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // Storage can be full or blocked; the session still works from memory.
   }
@@ -107,22 +209,22 @@ export function saveEntries(entries: DraftEntry[], language: string): number {
       amount: Number(e.amount),
       category: e.category,
       payment_method: e.payment_method,
-      party: e.party.trim() || null,
+      party: (e.party ?? "").trim() || null,
       original_text: e.original_text,
       language,
       timestamp: timestampFor(e.date, date),
       has_bill: false,
-      status: e.status,
+      status: e.status ?? "paid",
     }));
   if (txns.length === 0) return 0;
+  // Collect all party names from ALL entries (including plan entries) so parties page stays in sync
+  const allPartyNames = entries
+    .map((e) => (e.party ?? "").trim())
+    .filter(Boolean);
   commit({
     ...state,
     transactions: [...txns, ...state.transactions],
-    parties: withParties(
-      state.parties,
-      txns.map((t) => t.party ?? ""),
-      now,
-    ),
+    parties: withParties(state.parties, allPartyNames, now),
   });
   txns.forEach((txn) => sync("/api/transactions", "POST", txn));
   return txns.length;

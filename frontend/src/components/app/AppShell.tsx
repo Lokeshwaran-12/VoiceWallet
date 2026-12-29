@@ -1,28 +1,31 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BarChart3,
-  Camera,
   Check,
   ChevronDown,
   History,
   Home,
+  LogOut,
   Mic,
   Sparkles,
   Target,
+  UserCircle,
   Users,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Onboarding, needsOnboarding } from "@/components/app/Onboarding";
 import { Logo } from "@/components/site/Logo";
 import { getLanguage, LANGUAGES } from "@/lib/languages";
-import { setLanguage, useLedger } from "@/lib/store";
+import { clearUser, getUser, switchUser, setLanguage, useLedger } from "@/lib/store";
 import { btnPrimary } from "@/lib/ui";
 import { useRecorder } from "./recorder";
 import { ToolsProvider, useTools } from "./tools";
@@ -52,14 +55,30 @@ function Shell({ children }: { children: ReactNode }) {
   const { language } = useLedger();
   const lang = getLanguage(language);
   const page = useRouterState({ select: (s) => s.location.pathname });
-  // The first page arrives already drawn by the server; later ones slide in.
+  const navigate = useNavigate();
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const arrived = useRef(false);
+  const userName = getUser();
+
   useEffect(() => {
     arrived.current = true;
+    // Show onboarding if user lands on app without account
+    if (needsOnboarding()) setShowOnboarding(true);
   }, []);
+
+  const handleLogout = () => {
+    clearUser();
+    void navigate({ to: "/" });
+  };
 
   return (
     <div className="min-h-dvh pb-28 lg:pb-16">
+      {showOnboarding && (
+        <Onboarding
+          onDone={() => setShowOnboarding(false)}
+          onClose={() => setShowOnboarding(false)}
+        />
+      )}
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-[4.5rem] max-w-screen-xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link to="/" aria-label="VoiceWallet home">
@@ -114,11 +133,7 @@ function Shell({ children }: { children: ReactNode }) {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" onClick={scan} aria-label="Scan receipt" className={iconBtn}>
-              <Camera className="h-5 w-5" />
-              <span className="hidden xl:inline">Scan receipt</span>
-            </button>
-            <button type="button" onClick={ask} aria-label="Open wallet.ai" className={iconBtn}>
+<button type="button" onClick={ask} aria-label="Open wallet.ai" className={iconBtn}>
               <Sparkles className="h-5 w-5 text-indigo" />
               <span className="hidden xl:inline">wallet.ai</span>
             </button>
@@ -127,6 +142,30 @@ function Shell({ children }: { children: ReactNode }) {
                 <Mic className="h-4 w-4" /> Record
               </button>
             </div>
+
+            {/* User menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Account menu"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-input bg-card transition-colors hover:border-foreground"
+              >
+                <UserCircle className="h-5 w-5 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                  {userName ? `Signed in as ${userName}` : "No account"}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {!userName && (
+                  <DropdownMenuItem onSelect={() => setShowOnboarding(true)} className="gap-2">
+                    <UserCircle className="h-4 w-4" /> Create account
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={handleLogout} className="gap-2 text-expense focus:text-expense">
+                  <LogOut className="h-4 w-4" /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>

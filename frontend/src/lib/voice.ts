@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { serverReady } from "./api";
+import { directReady } from "./api";
 import { getRecognition, type Recognition } from "./speech";
 
 const BLOCKED = "Microphone access is blocked. Allow it in your browser, or type instead.";
@@ -61,7 +61,7 @@ export function useVoiceCapture(speechLang: string, handlers: Handlers) {
     setLive("");
     setListening(true);
 
-    if (await serverReady()) {
+    if (await directReady()) {
       if (!current()) return;
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -72,6 +72,7 @@ export function useVoiceCapture(speechLang: string, handlers: Handlers) {
         const type = recordingType();
         const rec = new MediaRecorder(mic, type ? { mimeType: type } : {});
         const chunks: Blob[] = [];
+        const startedAt = Date.now();
         rec.ondataavailable = (e) => {
           if (e.data.size > 0) chunks.push(e.data);
         };
@@ -79,11 +80,13 @@ export function useVoiceCapture(speechLang: string, handlers: Handlers) {
           if (!current()) return;
           release();
           const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-          if (blob.size < 1024) latest.current.onError(UNHEARD);
+          const duration = Date.now() - startedAt;
+          // Ignore if too short (< 800ms) — accidental tap
+          if (blob.size < 1024 || duration < 800) latest.current.onError(UNHEARD);
           else latest.current.onAudio(blob);
         };
         recorder.current = rec;
-        rec.start();
+        rec.start(500); // collect chunks every 500ms — prevents data loss on sudden stop
         setStream(mic);
       } catch {
         if (!current()) return;
@@ -100,36 +103,64 @@ export function useVoiceCapture(speechLang: string, handlers: Handlers) {
       latest.current.onError(NO_SPEECH);
       return;
     }
-    const listener = new Ctor();
-    listener.lang = speechLang;
-    listener.continuous = true;
-    listener.interimResults = true;
-    let words = "";
+
+    let finalWords = "";   // accumulates confirmed segments across pauses
     let failure = "";
-    listener.onresult = (e) => {
-      words = Array.from(e.results, (r) => r[0].transcript)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (current()) setLive(words);
+    let restarting = false;
+
+    const startListener = () => {
+      const listener = new Ctor();
+      listener.lang = speechLang;
+      listener.continuous = true;
+      listener.interimResults = true;
+
+      listener.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) {
+            finalWords += e.results[i][0].transcript + " ";
+          } else {
+            interim = e.results[i][0].transcript;
+          }
+        }
+        const combined = (finalWords + interim).replace(/\s+/g, " ").trim();
+        if (current()) setLive(combined);
+      };
+
+      listener.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") failure = BLOCKED;
+        else if (e.error === "no-speech") {
+          // Browser heard silence — restart to keep listening
+          restarting = true;
+        } else if (e.error !== "aborted") {
+          failure = NO_SPEECH;
+        }
+      };
+
+      listener.onend = () => {
+        if (!current()) return;
+        // Auto-restart on silence so the user can pause and continue speaking
+        if (restarting && !failure) {
+          restarting = false;
+          try {
+            recognition.current = startListener();
+            return;
+          } catch {
+            // fall through to submit
+          }
+        }
+        release();
+        const words = finalWords.replace(/\s+/g, " ").trim();
+        if (words) latest.current.onText(words);
+        else latest.current.onError(failure || UNHEARD);
+      };
+
+      recognition.current = listener;
+      try { listener.start(); } catch { release(); latest.current.onError(NO_SPEECH); }
+      return listener;
     };
-    listener.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") failure = BLOCKED;
-      else if (e.error !== "aborted" && e.error !== "no-speech") failure = NO_SPEECH;
-    };
-    listener.onend = () => {
-      if (!current()) return;
-      release();
-      if (words) latest.current.onText(words);
-      else latest.current.onError(failure || UNHEARD);
-    };
-    recognition.current = listener;
-    try {
-      listener.start();
-    } catch {
-      release();
-      latest.current.onError(NO_SPEECH);
-    }
+
+    startListener();
   }, [release, speechLang]);
 
   return { listening, live, stream, start, stop, cancel };

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from pydantic import BaseModel
 from typing import Optional
-from services.agent import ask_agent
+from services.agent import ask_agent, _speak_answer
 from services.dictate import dictate_audio
 import json
 import traceback
@@ -65,4 +65,19 @@ async def ask_voice(
         raise
     except Exception as e:
         traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class SpeakRequest(BaseModel):
+    text: str
+    language_code: str = "en-IN"
+
+
+@router.post("/agent/speak")
+async def speak(req: SpeakRequest):
+    """Generate Bulbul audio for already-answered text. Called after text is shown."""
+    try:
+        audio = await _speak_answer(req.text, req.language_code)
+        return {"audio": audio}
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

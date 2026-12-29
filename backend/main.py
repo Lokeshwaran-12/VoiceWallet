@@ -6,6 +6,10 @@ load_dotenv()
 
 app = FastAPI(title="VoiceWallet API", version="1.0.0")
 
+# Warm up DB connection pool at startup so first login is instant
+from db import warm_up
+warm_up()
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -77,6 +81,10 @@ app.include_router(samvaad.router, prefix="/api", tags=["Samvaad"])
 # Phase 8 - Debt Collection Agent: Owner Alerts (Phase 5)
 from routes import alerts
 app.include_router(alerts.router, prefix="/api", tags=["Alerts"])
+
+# Users — name-based auth + data fetch
+from routes import users
+app.include_router(users.router, prefix="/api", tags=["Users"])
 
 
 @app.get("/")

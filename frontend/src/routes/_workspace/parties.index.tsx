@@ -5,9 +5,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeading } from "@/components/app/AppShell";
+import { CallLog } from "@/components/app/CallLog";
 import { EmptyState } from "@/components/app/TransactionRow";
 import { PartyAvatar } from "@/components/app/PartyAvatar";
 import { LineTabs } from "@/components/app/Tabs";
+import { VoiceCloneSetup } from "@/components/app/VoiceCloneSetup";
 import { CountUp } from "@/components/site/CountUp";
 import {
   Dialog,
@@ -273,6 +275,11 @@ function PartiesPage() {
             </AnimatePresence>
           </ul>
         )}
+      </div>
+
+      <div className="mt-10 grid gap-4 lg:grid-cols-2">
+        <VoiceCloneSetup />
+        <CallLog />
       </div>
 
       <Dialog
