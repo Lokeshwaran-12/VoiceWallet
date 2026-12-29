@@ -81,26 +81,64 @@ export function toDraft(item: ServerItem, transcript: string): DraftEntry {
   };
 }
 
-/** Saaras speech to text — calls backend directly to avoid Vercel 10s serverless timeout. */
-export async function transcribe(blob: Blob): Promise<{ text: string; language: string }> {
+const TRANSCRIBE_HEADERS = { "ngrok-skip-browser-warning": "1" };
+
+/** Send a single blob directly to backend Saaras STT. */
+async function transcribeBlob(blob: Blob): Promise<{ transcript: string; language_code: string }> {
+  const filename = blob.type.includes("mp4") ? "recording.mp4" : "recording.webm";
   const form = new FormData();
-  form.append("file", blob, blob.type.includes("mp4") ? "recording.mp4" : "recording.webm");
+  form.append("file", blob, filename);
   const user = getUser();
-  // Direct call bypasses SSR proxy (no Vercel timeout), handles long recordings
-  try {
-    const res = await fetch(`${SERVER_URL}/api/transcribe`, {
-      method: "POST",
-      headers: { "ngrok-skip-browser-warning": "1", ...(user ? { "X-User": user } : {}) },
-      body: form,
-    });
-    if (!res.ok) throw new Error(`transcribe ${res.status}`);
-    const data = await res.json() as { transcript?: string; language_code?: string };
-    return { text: (data.transcript ?? "").trim(), language: data.language_code ?? "en-IN" };
-  } catch {
-    // Fallback to SSR proxy if direct call fails
-    const data = await ask<{ transcript?: string; language_code?: string }>("transcribe", form);
-    return { text: (data.transcript ?? "").trim(), language: data.language_code ?? "en-IN" };
+  const res = await fetch(`${SERVER_URL}/api/transcribe`, {
+    method: "POST",
+    headers: { ...TRANSCRIBE_HEADERS, ...(user ? { "X-User": user } : {}) },
+    body: form,
+  });
+  if (!res.ok) throw new Error(`STT ${res.status}: ${await res.text()}`);
+  return await res.json() as { transcript: string; language_code: string };
+}
+
+/**
+ * Saaras speech to text.
+ * For long recordings (>15s), splits into 15s chunks and transcribes in parallel.
+ * Calls backend directly — bypasses Vercel 10s serverless timeout.
+ */
+export async function transcribe(
+  blob: Blob,
+  chunks?: Blob[],
+  durationMs?: number,
+): Promise<{ text: string; language: string }> {
+  const CHUNK_LIMIT_MS = 15_000; // split after 15 seconds
+
+  // For long recordings with chunk data: parallel transcription
+  if (chunks && chunks.length > 1 && durationMs && durationMs > CHUNK_LIMIT_MS) {
+    const chunksPer = Math.ceil(CHUNK_LIMIT_MS / 500); // 500ms per chunk → 30 chunks per 15s
+    const header = chunks[0]; // first chunk has WebM container header
+    const mimeType = blob.type || "audio/webm";
+
+    // Build segments: each segment gets the header prepended so it's a valid file
+    const segments: Blob[] = [];
+    for (let i = 0; i < chunks.length; i += chunksPer) {
+      const slice = chunks.slice(i, i + chunksPer);
+      segments.push(new Blob(i === 0 ? slice : [header, ...slice], { type: mimeType }));
+    }
+
+    // Transcribe all segments in parallel
+    const results = await Promise.allSettled(segments.map((seg) => transcribeBlob(seg)));
+    const texts = results
+      .filter((r): r is PromiseFulfilledResult<{ transcript: string; language_code: string }> => r.status === "fulfilled")
+      .map((r) => r.value.transcript.trim())
+      .filter(Boolean);
+
+    if (texts.length > 0) {
+      const lang = (results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<{ language_code: string }>)?.value?.language_code ?? "en-IN";
+      return { text: texts.join(" "), language: lang };
+    }
   }
+
+  // Short recording or no chunks: send full blob
+  const result = await transcribeBlob(blob);
+  return { text: (result.transcript ?? "").trim(), language: result.language_code ?? "en-IN" };
 }
 
 /** Gemini picks each entry out of the sentence. */

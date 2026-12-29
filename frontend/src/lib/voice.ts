@@ -8,7 +8,7 @@ const NO_SPEECH = "This browser can't turn speech into words. Type instead.";
 
 interface Handlers {
   /** A finished recording to send to the server. */
-  onAudio: (blob: Blob) => void;
+  onAudio: (blob: Blob, chunks: Blob[], durationMs: number) => void;
   /** Finished words, heard by the browser itself when the server is not reachable. */
   onText: (text: string) => void;
   onError: (message: string) => void;
@@ -79,14 +79,17 @@ export function useVoiceCapture(speechLang: string, handlers: Handlers) {
         rec.onstop = () => {
           if (!current()) return;
           release();
-          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          const mimeType = rec.mimeType || "audio/webm";
+          const blob = new Blob(chunks, { type: mimeType });
           const duration = Date.now() - startedAt;
-          // Ignore if too short (< 800ms) — accidental tap
           if (blob.size < 1024 || duration < 800) latest.current.onError(UNHEARD);
-          else latest.current.onAudio(blob);
+          else latest.current.onAudio(blob, chunks, duration);
         };
         recorder.current = rec;
-        rec.start(500); // collect chunks every 500ms — prevents data loss on sudden stop
+        // MP4 (Safari/iOS) can't be reliably concatenated — no timeslice
+        // WebM: 500ms chunks for data safety
+        const isMP4 = type?.includes("mp4");
+        rec.start(isMP4 ? undefined : 500);
         setStream(mic);
       } catch {
         if (!current()) return;

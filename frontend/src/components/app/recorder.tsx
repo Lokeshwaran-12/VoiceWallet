@@ -164,10 +164,10 @@ function Recorder({
       setTranscript(text);
       void extract(text, lang.speech);
     },
-    onAudio: async (blob) => {
+    onAudio: async (blob, chunks, durationMs) => {
       setStage("transcribing");
       try {
-        const heard = await transcribe(blob);
+        const heard = await transcribe(blob, chunks, durationMs);
         if (!alive.current) return;
         if (!heard.text) return fail("We didn't hear anything. Tap the mic and try again.");
         setTranscript(heard.text);

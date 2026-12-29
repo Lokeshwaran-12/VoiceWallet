@@ -162,7 +162,7 @@ function Assistant() {
   const voice = useVoiceCapture(lang.speech, {
     onText: (text) => void send(text),
     onError: setNote,
-    onAudio: async (blob) => {
+    onAudio: async (blob, _chunks, _duration) => {
       setThinking(true);
       try {
         const form = new FormData();
