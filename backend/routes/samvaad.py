@@ -35,6 +35,8 @@ class TriggerCallRequest(BaseModel):
     party_name: str
     phone: Optional[str] = None      # override party's phone if needed
     language: Optional[str] = None   # override default language
+    amount: Optional[float] = None   # override amount (for demo/test calls)
+    message: Optional[str] = None    # override items summary
 
 
 class SamvaadWebhookPayload(BaseModel):
@@ -87,20 +89,20 @@ async def trigger_reminder_call(req: TriggerCallRequest):
     party_data = next((p for p in pending if p["party_name"] == req.party_name), None)
 
     if not party_data:
-        # Build a minimal entry even if not in pending list (manual override)
         unpaid = [
             t for t in transactions
             if t.get("type") == "income"
             and t.get("status") == "unpaid"
             and (t.get("party") or "").lower() == req.party_name.lower()
         ]
-        if not unpaid:
+        if not unpaid and not req.amount:
             raise HTTPException(
                 status_code=404,
-                detail=f"No unpaid dues found for {req.party_name}."
+                detail=f"No unpaid dues found for {req.party_name}. Record an unpaid income entry for them first."
             )
-        total_amount = sum(t["amount"] for t in unpaid)
-        items_summary = ", ".join(t["item"] for t in unpaid[:3])
+        # Use provided override or fall back to transactions
+        total_amount = req.amount or sum(t["amount"] for t in unpaid)
+        items_summary = req.message or ", ".join(t["item"] for t in unpaid[:3]) or "pending payment"
         transaction_ids = [t["id"] for t in unpaid]
     else:
         total_amount = party_data["total_amount"]

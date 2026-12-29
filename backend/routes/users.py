@@ -82,16 +82,18 @@ async def login_user(user_name: str):
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
-        # 1. Upsert user
-        cur.execute("""
-            INSERT INTO users (name) VALUES (%s)
-            ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name
-            RETURNING id, name, language, created_at
-        """, (user_name,))
-        user_row = cur.fetchone()
-        is_new = str(user_row["created_at"]) > str(
-            (lambda: __import__("datetime").datetime.now() - __import__("datetime").timedelta(seconds=2))()
-        )
+        # 1. Check if user already exists
+        cur.execute("SELECT id, name, language, created_at FROM users WHERE name=%s", (user_name,))
+        existing = cur.fetchone()
+        is_new = existing is None
+        if is_new:
+            cur.execute(
+                "INSERT INTO users (name) VALUES (%s) RETURNING id, name, language, created_at",
+                (user_name,)
+            )
+            user_row = cur.fetchone()
+        else:
+            user_row = existing
         language = user_row.get("language") or "en-IN"
 
         # 2. All queries in one connection (no extra round-trip)

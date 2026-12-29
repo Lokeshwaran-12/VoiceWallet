@@ -81,18 +81,10 @@ async def trigger_outbound_call(
         "app_config": {
             "app_id": SAMVAAD_AGENT_ID,
             "app_type": "agent",
+            "version_filter": "latest",
             "connection_config": {
                 "connection_id": SAMVAAD_CONNECTION_ID,
                 "agent_phone_number": SAMVAAD_FROM_NUMBER,
-            },
-            "agent_variables": {
-                "party_name": party_name,
-                "amount": str(int(total_amount)),
-                "items_summary": items_summary,
-                "language": language,
-                "transaction_ids": ",".join(transaction_ids or []),
-                # Pass voice_id if clone exists (Content Studio)
-                **({"voice_id": clone["voice_id"]} if clone else {}),
             },
         },
         "user_config": {

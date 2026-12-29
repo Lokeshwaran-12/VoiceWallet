@@ -10,6 +10,7 @@ interface ServerItem {
   category?: string;
   payment_method?: string;
   party?: string | null;
+  status?: string | null;
   original_text?: string;
   date_hint?: string | null;
   plan?: string | null;
@@ -45,8 +46,23 @@ export function toDraft(item: ServerItem, transcript: string): DraftEntry {
   const plan = PLANS.find((p) => p === item.plan);
   const original = item.original_text || transcript;
   let date = resolveDateHint(item.date_hint ?? "today");
-  // A plan is always ahead: "on the 5th" said on the 28th means next month.
-  if (plan && (!item.date_hint || date < dayKey(new Date()))) date = planDate(plan, original);
+
+  // Plans must always be in the future
+  if (plan && date < dayKey(new Date())) {
+    // If date_hint is "this_month_DD", advance to next month's same day
+    const monthDay = /^this_month_(\d+)$/.exec(item.date_hint ?? "");
+    if (monthDay) {
+      const d = new Date();
+      date = dayKey(new Date(d.getFullYear(), d.getMonth() + 1, Number(monthDay[1])));
+    } else if (!item.date_hint) {
+      date = planDate(plan, original);
+    } else {
+      // Specific past date — advance by 1 month
+      const [y, m, day] = date.split("-").map(Number);
+      date = dayKey(new Date(y, m, day)); // m is 0-based after split, so m = next month
+    }
+  }
+
   return {
     key: `server-${counter}`,
     type: item.type === "income" ? "income" : "expense",
@@ -55,7 +71,8 @@ export function toDraft(item: ServerItem, transcript: string): DraftEntry {
     category: String(item.category ?? "Other"),
     payment_method: String(item.payment_method ?? "Cash"),
     party: String(item.party ?? ""),
-    status: "paid",
+    // Use Gemini's status (unpaid for "X owes me"), default paid for expenses
+    status: item.status ?? "paid",
     original_text: original,
     date,
     ...(plan ? { plan } : {}),
