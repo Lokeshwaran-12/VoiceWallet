@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft, Check, Phone, PhoneMissed } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PartyAvatar } from "@/components/app/PartyAvatar";
 import { useTools } from "@/components/app/tools";
@@ -20,7 +20,6 @@ import {
 import { setPartyPhone, useHydrated, useLedger } from "@/lib/store";
 import { direct } from "@/lib/api";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
-import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_workspace/parties/$id")({
