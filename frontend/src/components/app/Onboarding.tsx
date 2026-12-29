@@ -18,11 +18,13 @@ export function Onboarding({ onDone, onClose }: { onDone: () => void; onClose?: 
   const [error, setError] = useState("");
   const [loadingLabel, setLoadingLabel] = useState("");
 
+  const ngrokHeaders = { "ngrok-skip-browser-warning": "1" };
+
   const loadTest = async () => {
     setScreen("loading");
     setLoadingLabel("Loading test wallet…");
     try {
-      const res = await fetch(`${SERVER_URL}/api/users/demo/data`);
+      const res = await fetch(`${SERVER_URL}/api/users/demo/data`, { headers: ngrokHeaders });
       if (!res.ok) throw new Error();
       const data = await res.json();
       switchUser("demo");       // switch state to demo user
@@ -48,7 +50,7 @@ export function Onboarding({ onDone, onClose }: { onDone: () => void; onClose?: 
       switchUser(clean);
       onDone();
       // Sync with DB in background silently
-      void fetch(`${SERVER_URL}/api/users/${encodeURIComponent(clean)}/login`, { method: "POST" })
+      void fetch(`${SERVER_URL}/api/users/${encodeURIComponent(clean)}/login`, { method: "POST", headers: ngrokHeaders })
         .then((r) => r.ok ? r.json() : null)
         .then((data) => {
           if (data?.transactions?.length > 0) loadUserData(data);
@@ -64,6 +66,7 @@ export function Onboarding({ onDone, onClose }: { onDone: () => void; onClose?: 
     try {
       const res = await fetch(`${SERVER_URL}/api/users/${encodeURIComponent(clean)}/login`, {
         method: "POST",
+        headers: ngrokHeaders,
       });
       if (!res.ok) throw new Error();
       const data = await res.json();

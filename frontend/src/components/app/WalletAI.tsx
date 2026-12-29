@@ -174,7 +174,7 @@ function Assistant() {
         const user = getUser();
         const res = await fetch(`${SERVER_URL}/api/agent/ask-voice`, {
           method: "POST",
-          headers: user ? { "X-User": user } : {},
+          headers: { "ngrok-skip-browser-warning": "1", ...(user ? { "X-User": user } : {}) },
           body: form,
         });
         if (!res.ok) throw new Error(`ask-voice ${res.status}`);

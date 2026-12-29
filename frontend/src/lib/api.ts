@@ -2,6 +2,7 @@ import { SERVER_URL } from "./server-address";
 import { getUser } from "./store";
 
 const RECHECK_MS = 5_000; // re-check every 5 seconds so stale false doesn't block for 30s
+const BASE_HEADERS = { "ngrok-skip-browser-warning": "1" };
 
 function remembered(check: () => Promise<boolean>) {
   let last: { at: number; result: Promise<boolean> } | null = null;
@@ -22,7 +23,10 @@ export const serverReady = remembered(async () => {
 /** Whether this browser may talk to the owner's server directly, for syncing and calls. */
 export const directReady = remembered(async () => {
   try {
-    const res = await fetch(`${SERVER_URL}/`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${SERVER_URL}/`, {
+      headers: BASE_HEADERS,
+      signal: AbortSignal.timeout(4000),
+    });
     return res.ok;
   } catch { return false; }
 });
@@ -49,11 +53,12 @@ export async function direct<T>(path: string, method: Method, body?: unknown): P
   if (!(await directReady())) throw new Error("The VoiceWallet server is not reachable.");
   const user = getUser();
   const userHeader = user ? { "X-User": user } : {};
+  const headers = { ...BASE_HEADERS, ...userHeader };
   const res = await fetch(`${SERVER_URL}${path}`, {
     method,
     ...(body === undefined
-      ? { headers: userHeader }
-      : { headers: { "Content-Type": "application/json", ...userHeader }, body: JSON.stringify(body) }),
+      ? { headers }
+      : { headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }),
   });
   if (!res.ok) throw new Error(`${path} answered ${res.status}`);
   return (await res.json()) as T;
