@@ -50,13 +50,17 @@ export function WalletAI({
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Content forceMount asChild>
               <motion.div
-                initial={{ opacity: 0, y: 24 }}
+                initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 16 }}
-                transition={{ duration: reduce ? 0.15 : 0.35, ease: [0.2, 0.8, 0.2, 1] }}
-                className="voice-veil fixed inset-0 z-50 overflow-y-auto outline-hidden"
+                exit={{ opacity: 0, y: 12 }}
+                transition={{ duration: reduce ? 0.15 : 0.28, ease: [0.25, 0.46, 0.45, 0.94] }}
+                className="voice-veil fixed inset-0 z-50 outline-hidden"
+                style={{ willChange: "opacity, transform" }}
               >
-                <Assistant />
+                {/* Scroll inside, not on the overlay itself — prevents scrollbar shift */}
+                <div className="h-full overflow-y-auto">
+                  <Assistant />
+                </div>
               </motion.div>
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>

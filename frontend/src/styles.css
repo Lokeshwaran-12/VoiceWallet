@@ -324,12 +324,13 @@
     to bottom,
     color-mix(
       in oklab,
-      color-mix(in oklab, var(--lavender) 45%, var(--background)) 78%,
+      color-mix(in oklab, var(--lavender) 45%, var(--background)) 92%,
       transparent
     ),
-    color-mix(in oklab, var(--background) 84%, transparent) 58%
+    color-mix(in oklab, var(--background) 96%, transparent) 58%
   );
-  backdrop-filter: blur(28px);
+  /* No backdrop-filter — blur(28px) causes full-screen GPU repaint = shake */
+  will-change: opacity, transform;
 }
 
 @utility voice-ring {
