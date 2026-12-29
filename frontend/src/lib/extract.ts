@@ -98,48 +98,55 @@ async function transcribeBlob(blob: Blob): Promise<{ transcript: string; languag
   return await res.json() as { transcript: string; language_code: string };
 }
 
+const SAFE_DURATION_MS = 20_000; // Saaras reliably handles up to ~20 seconds
+const CHUNK_MS = 15_000;         // 15 second segments = 30 chunks at 500ms
+
 /**
- * Saaras speech to text — always sends full audio as ONE request so all speech
- * comes back together and Gemini extracts all entries at once.
- * Falls back to parallel chunking only if the full blob fails (e.g. very long audio).
+ * Saaras speech to text.
+ *
+ * Short recordings (≤20s): full blob → single Saaras call → all speech back at once.
+ *
+ * Long recordings (>20s): split into parallel 15s segments, all transcribed at the
+ * same time, combined into ONE text before Gemini — so all entries still come back
+ * together in a single extraction call.
  */
 export async function transcribe(
   blob: Blob,
   chunks?: Blob[],
   durationMs?: number,
 ): Promise<{ text: string; language: string }> {
-  // Always try full blob first — all speech comes back as one, all entries extracted together
-  try {
+  const isLong = durationMs != null ? durationMs > SAFE_DURATION_MS : blob.size > 1_800_000;
+
+  // ── Short recording: single request, all speech at once ──────────────────
+  if (!isLong || !chunks || chunks.length <= 1) {
     const result = await transcribeBlob(blob);
-    if (result.transcript?.trim()) {
-      return { text: result.transcript.trim(), language: result.language_code ?? "en-IN" };
-    }
-  } catch {
-    // Full blob failed — fall back to parallel chunking for long recordings
+    return { text: (result.transcript ?? "").trim(), language: result.language_code ?? "en-IN" };
   }
 
-  // Fallback: split into 15s chunks and transcribe in parallel (combines before Gemini sees it)
-  if (chunks && chunks.length > 1) {
-    const chunksPer = Math.ceil(15_000 / 500);
-    const header = chunks[0];
-    const mimeType = blob.type || "audio/webm";
-    const segments: Blob[] = [];
-    for (let i = 0; i < chunks.length; i += chunksPer) {
-      const slice = chunks.slice(i, i + chunksPer);
-      segments.push(new Blob(i === 0 ? slice : [header, ...slice], { type: mimeType }));
-    }
-    const results = await Promise.allSettled(segments.map((seg) => transcribeBlob(seg)));
-    const fulfilled = results.filter(
-      (r): r is PromiseFulfilledResult<{ transcript: string; language_code: string }> =>
-        r.status === "fulfilled",
-    );
-    const texts = fulfilled.map((r) => r.value.transcript.trim()).filter(Boolean);
-    if (texts.length > 0) {
-      return { text: texts.join(" "), language: fulfilled[0].value.language_code ?? "en-IN" };
-    }
+  // ── Long recording: parallel 15s segments → combined → ONE Gemini call ──
+  const chunksPer = Math.ceil(CHUNK_MS / 500); // 30 chunks per segment
+  const header = chunks[0]; // first chunk has WebM container header
+  const mimeType = blob.type || "audio/webm";
+
+  const segments: Blob[] = [];
+  for (let i = 0; i < chunks.length; i += chunksPer) {
+    const slice = chunks.slice(i, i + chunksPer);
+    // Prepend header to every segment so each is a valid audio file
+    segments.push(new Blob(i === 0 ? slice : [header, ...slice], { type: mimeType }));
   }
 
-  throw new Error("Could not transcribe audio");
+  // All segments transcribed in parallel — total time ≈ one Saaras call
+  const results = await Promise.allSettled(segments.map((seg) => transcribeBlob(seg)));
+  const fulfilled = results.filter(
+    (r): r is PromiseFulfilledResult<{ transcript: string; language_code: string }> =>
+      r.status === "fulfilled",
+  );
+
+  if (fulfilled.length === 0) throw new Error("All segments failed to transcribe");
+
+  // Join all segments → ONE combined transcript → Gemini extracts everything at once
+  const text = fulfilled.map((r) => r.value.transcript.trim()).filter(Boolean).join(" ");
+  return { text, language: fulfilled[0].value.language_code ?? "en-IN" };
 }
 
 /** Gemini picks each entry out of the sentence. */
