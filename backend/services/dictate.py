@@ -22,9 +22,11 @@ LANG_NORMALIZE = {
 }
 
 
-async def dictate_audio(audio_bytes: bytes, filename: str, language_code: str = "unknown") -> dict:
-    # Normalize short codes like "ta" → "ta-IN"
+async def dictate_audio(audio_bytes: bytes, filename: str, language_code: str = "auto") -> dict:
+    # Normalize short codes like "ta" → "ta-IN"; "unknown" → "auto" for Dictate
     language_code = LANG_NORMALIZE.get(language_code, language_code)
+    if language_code in ("unknown", ""):
+        language_code = "auto"
     ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ".webm"
     mime = MIME_TYPES.get(ext, "audio/webm")
 
