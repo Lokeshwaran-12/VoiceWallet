@@ -71,10 +71,14 @@ function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }
             message: `${reminder.name} owes ${inr(reminder.amount)}`,
           }),
         });
-        const data = await res.json() as CallResult;
+        const data = await res.json() as CallResult & { detail?: string };
         setResult(data);
         if (data.call_id || data.status === "initiated") return "connected";
         if (data.status === "setup_required") return "setup";
+        if (res.status === 409) {
+          // Already called today — log and proceed (backend fixed to allow, but handle gracefully)
+          return "unreachable";
+        }
         return "unreachable";
       } catch {
         return "unreachable";

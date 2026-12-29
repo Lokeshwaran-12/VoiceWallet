@@ -65,13 +65,6 @@ async def trigger_reminder_call(req: TriggerCallRequest):
     clone = load_clone()
     language = req.language or (clone.get("language", "en-IN") if clone else "en-IN")
 
-    # Check if already called today
-    if was_called_today(req.party_name):
-        raise HTTPException(
-            status_code=409,
-            detail=f"{req.party_name} was already called today. Try again tomorrow."
-        )
-
     # Find party phone
     phone = req.phone
     if not phone:
