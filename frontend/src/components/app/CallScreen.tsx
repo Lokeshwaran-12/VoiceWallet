@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Waveform } from "@/components/site/Waveform";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { direct } from "@/lib/api";
+import { SERVER_URL } from "@/lib/server-address";
+import { getUser } from "@/lib/store";
 import { inr, initials } from "@/lib/format";
 import { getLanguage, LANGUAGES } from "@/lib/languages";
 import type { Reminder } from "@/lib/ledger";
@@ -50,20 +51,37 @@ function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }
     placed.current = true;
 
     const rung = new Promise<void>((res) => window.setTimeout(res, RING_MS));
-    const request = direct<CallResult>("/api/reminder/trigger", "POST", {
-      party_name: reminder.name,
-      phone: phone.trim(),
-      language: callLang,
-      amount: reminder.amount || undefined,
-      message: `Payment reminder for ${reminder.name}`,
-    })
-      .then((d): Phase => {
-        setResult(d);
-        return d.call_id || d.status === "initiated" ? "connected" : "setup";
-      })
-      .catch((): Phase => "unreachable");
 
-    void Promise.all([request, rung]).then(([p]) => setPhase(p));
+    const triggerCall = async (): Promise<Phase> => {
+      try {
+        const user = getUser();
+        const res = await fetch(`${SERVER_URL}/api/reminder/trigger`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "1",
+            ...(user ? { "X-User": user } : {}),
+          },
+          body: JSON.stringify({
+            party_name: reminder.name,
+            phone: phone.trim(),
+            language: callLang,
+            // Always pass amount so backend skips unpaid-dues DB lookup
+            amount: reminder.amount > 0 ? reminder.amount : 100,
+            message: `${reminder.name} owes ${inr(reminder.amount)}`,
+          }),
+        });
+        const data = await res.json() as CallResult;
+        setResult(data);
+        if (data.call_id || data.status === "initiated") return "connected";
+        if (data.status === "setup_required") return "setup";
+        return "unreachable";
+      } catch {
+        return "unreachable";
+      }
+    };
+
+    void Promise.all([triggerCall(), rung]).then(([p]) => setPhase(p));
   }, [phase, phone, callLang, reminder.name, reminder.amount]);
 
   const confirmCall = (e: React.FormEvent) => {
