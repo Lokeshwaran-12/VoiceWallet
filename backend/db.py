@@ -8,10 +8,9 @@ import psycopg2.pool
 import psycopg2.extras
 from contextlib import contextmanager
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:Belleamigo%4012@db.ebilogmxjtautubxmgav.supabase.co:5432/postgres"
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL environment variable is required. Set it in backend/.env")
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
 
