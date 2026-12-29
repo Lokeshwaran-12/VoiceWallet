@@ -116,9 +116,10 @@ function load() {
   loaded = true;
   try {
     const user = getUser();
-    // Try user-specific key first, fall back to old shared key for migration
+    // Only read user-specific key — never fall back to shared key for a named user
+    // (the shared key fallback caused new users to inherit other users' data)
     const raw = user
-      ? (window.localStorage.getItem(userKey(user)) ?? window.localStorage.getItem(KEY_PREFIX))
+      ? window.localStorage.getItem(userKey(user))
       : window.localStorage.getItem(KEY_PREFIX);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<LedgerState>;
