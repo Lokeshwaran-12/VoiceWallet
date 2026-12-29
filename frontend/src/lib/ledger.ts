@@ -23,8 +23,9 @@ export function todayTransactions(txns: Transaction[], now = new Date()): Transa
 }
 
 export function totals(txns: Transaction[]) {
-  const received = sum(txns, (t) => t.type === "income");
-  const paid = sum(txns, (t) => t.type === "expense");
+  // Only count income that is actually received (not unpaid/pending)
+  const received = sum(txns, (t) => t.type === "income" && t.status !== "unpaid");
+  const paid = sum(txns, (t) => t.type === "expense" && t.status !== "unpaid");
   return { received, paid, net: received - paid };
 }
 

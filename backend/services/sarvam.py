@@ -35,7 +35,7 @@ async def transcribe_audio(audio_bytes: bytes, filename: str) -> dict:
     ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ".webm"
     mime = MIME_TYPES.get(ext, "audio/webm")
 
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=120) as client:  # 2min for long recordings
         response = await client.post(
             f"{BASE_URL}/speech-to-text",
             headers=HEADERS,

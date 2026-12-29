@@ -1,4 +1,6 @@
 import { ask } from "./api";
+import { SERVER_URL } from "./server-address";
+import { getUser } from "./store";
 import { dayKey } from "./ledger";
 import { parseEntries } from "./parse";
 import type { DraftEntry, TrackKind } from "./types";
@@ -79,12 +81,26 @@ export function toDraft(item: ServerItem, transcript: string): DraftEntry {
   };
 }
 
-/** Saaras speech to text. */
+/** Saaras speech to text — calls backend directly to avoid Vercel 10s serverless timeout. */
 export async function transcribe(blob: Blob): Promise<{ text: string; language: string }> {
   const form = new FormData();
   form.append("file", blob, blob.type.includes("mp4") ? "recording.mp4" : "recording.webm");
-  const data = await ask<{ transcript?: string; language_code?: string }>("transcribe", form);
-  return { text: (data.transcript ?? "").trim(), language: data.language_code ?? "en-IN" };
+  const user = getUser();
+  // Direct call bypasses SSR proxy (no Vercel timeout), handles long recordings
+  try {
+    const res = await fetch(`${SERVER_URL}/api/transcribe`, {
+      method: "POST",
+      headers: { "ngrok-skip-browser-warning": "1", ...(user ? { "X-User": user } : {}) },
+      body: form,
+    });
+    if (!res.ok) throw new Error(`transcribe ${res.status}`);
+    const data = await res.json() as { transcript?: string; language_code?: string };
+    return { text: (data.transcript ?? "").trim(), language: data.language_code ?? "en-IN" };
+  } catch {
+    // Fallback to SSR proxy if direct call fails
+    const data = await ask<{ transcript?: string; language_code?: string }>("transcribe", form);
+    return { text: (data.transcript ?? "").trim(), language: data.language_code ?? "en-IN" };
+  }
 }
 
 /** Gemini picks each entry out of the sentence. */
