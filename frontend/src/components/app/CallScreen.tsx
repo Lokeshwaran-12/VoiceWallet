@@ -1,28 +1,29 @@
-import { Check, Phone, PhoneOff } from "lucide-react";
+import { Check, ChevronDown, Phone, PhoneOff } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Waveform } from "@/components/site/Waveform";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { direct } from "@/lib/api";
 import { inr, initials } from "@/lib/format";
+import { getLanguage, LANGUAGES } from "@/lib/languages";
 import type { Reminder } from "@/lib/ledger";
 import { setPartyPhone, useLedger } from "@/lib/store";
 import { btnBase } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
-type Phase = "phone" | "ringing" | "connected" | "setup" | "unreachable";
-const RING_MS = 2400;
+type Phase = "confirm" | "ringing" | "connected" | "outcome" | "setup" | "unreachable";
+const RING_MS = 2500;
 const PHONE = /^[+\d][\d\s-]{6,16}$/;
 const light = `${btnBase} h-12 bg-navy-foreground text-navy hover:-translate-y-0.5`;
 
-/** Places a reminder call through the Samvaad voice agent and shows how it is going. */
-export function CallScreen({
-  reminder,
-  onClose,
-}: {
-  reminder: Reminder | null;
-  onClose: () => void;
-}) {
+interface CallResult {
+  status: string;
+  call_id?: string;
+  outcome?: string;
+  message?: string;
+}
+
+export function CallScreen({ reminder, onClose }: { reminder: Reminder | null; onClose: () => void }) {
   return (
     <Dialog open={reminder !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="overflow-hidden border-0 bg-navy p-0 text-navy-foreground max-sm:h-dvh max-sm:max-w-none sm:max-w-md sm:rounded-3xl">
@@ -33,56 +34,56 @@ export function CallScreen({
 }
 
 function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }) {
-  const { parties } = useLedger();
-  const [phase, setPhase] = useState<Phase>(reminder.phone ? "ringing" : "phone");
+  const { parties, language } = useLedger();
+  const defaultLang = getLanguage(language);
+  const [phase, setPhase] = useState<Phase>("confirm");
   const [phone, setPhone] = useState(reminder.phone ?? "");
-  const [error, setError] = useState("");
+  const [callLang, setCallLang] = useState(defaultLang.speech);
+  const [showLangPicker, setShowLangPicker] = useState(false);
+  const [phoneError, setPhoneError] = useState("");
+  const [result, setResult] = useState<CallResult | null>(null);
   const placed = useRef(false);
 
+  // Place the call when ringing phase starts
   useEffect(() => {
-    // One press places one call, however often this screen renders.
     if (phase !== "ringing" || placed.current) return;
     placed.current = true;
-    const rung = new Promise((resolve) => window.setTimeout(resolve, RING_MS));
-    const request = direct<{ status?: string; call_id?: string }>("/api/reminder/trigger", "POST", {
-      party_name: reminder.name,
-      phone,
-    })
-      .then((d): Phase => (d.call_id || d.status === "initiated" ? "connected" : "setup"))
-      .catch((): Phase => "unreachable");
-    void Promise.all([request, rung]).then(([result]) => setPhase(result));
-  }, [phase, phone, reminder.name]);
 
-  const savePhone = (e: React.FormEvent) => {
+    const rung = new Promise<void>((res) => window.setTimeout(res, RING_MS));
+    const request = direct<CallResult>("/api/reminder/trigger", "POST", {
+      party_name: reminder.name,
+      phone: phone.trim(),
+      language: callLang,
+      amount: reminder.amount || undefined,
+      message: `Payment reminder for ${reminder.name}`,
+    })
+      .then((d): Phase => {
+        setResult(d);
+        return d.call_id || d.status === "initiated" ? "connected" : "setup";
+      })
+      .catch((): Phase => "unreachable");
+
+    void Promise.all([request, rung]).then(([p]) => setPhase(p));
+  }, [phase, phone, callLang, reminder.name, reminder.amount]);
+
+  const confirmCall = (e: React.FormEvent) => {
     e.preventDefault();
     if (!PHONE.test(phone.trim())) {
-      setError("Enter a valid phone number.");
+      setPhoneError("Enter a valid number, e.g. +91 98765 43210");
       return;
     }
     const party = parties.find((p) => p.name === reminder.name);
-    if (party) setPartyPhone(party.id, phone);
+    if (party) setPartyPhone(party.id, phone.trim());
     setPhase("ringing");
   };
 
   const failed = phase === "setup" || phase === "unreachable";
-  const title = {
-    phone: `What is ${reminder.name}'s number?`,
-    ringing: `Calling ${reminder.name}`,
-    connected: `${reminder.name}'s phone is ringing`,
-    setup: "The voice agent isn't set up yet",
-    unreachable: "The voice agent can't be reached",
-  }[phase];
-  const note = {
-    phone: "The voice agent needs a number to call. It is saved with this person.",
-    ringing: "Connecting through Samvaad…",
-    connected: `Samvaad is asking about ${inr(reminder.amount)}. You can close this, the call carries on.`,
-    setup: "Finish the Samvaad setup on your server, or make this call yourself.",
-    unreachable: "No call was placed. You can make this one yourself.",
-  }[phase];
+  const selectedLang = getLanguage(callLang);
 
   return (
-    <div className="flex min-h-[34rem] flex-col items-center justify-center px-7 py-12 text-center">
-      <div className="relative flex h-40 w-40 items-center justify-center">
+    <div className="flex min-h-[36rem] flex-col items-center justify-center px-7 py-10 text-center">
+      {/* Avatar */}
+      <div className="relative flex h-36 w-36 items-center justify-center">
         {(phase === "ringing" || phase === "connected") &&
           [0, 0.65, 1.3].map((delay) => (
             <span
@@ -95,7 +96,7 @@ function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }
               style={{ animationDelay: `${delay}s` }}
             />
           ))}
-        <span className="display flex h-28 w-28 items-center justify-center rounded-full bg-peach text-5xl text-navy">
+        <span className="display flex h-24 w-24 items-center justify-center rounded-full bg-peach text-5xl text-navy">
           {initials(reminder.name)}
         </span>
         <AnimatePresence mode="popLayout">
@@ -106,73 +107,153 @@ function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }
             exit={{ scale: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 20 }}
             className={cn(
-              "absolute right-3 bottom-3 flex h-12 w-12 items-center justify-center rounded-full border-4 border-navy text-primary-foreground",
-              failed ? "bg-expense" : "bg-income",
+              "absolute right-2 bottom-2 flex h-10 w-10 items-center justify-center rounded-full border-4 border-navy text-primary-foreground",
+              failed ? "bg-expense" : phase === "connected" ? "bg-income" : "bg-peach text-navy",
             )}
           >
-            {failed ? (
-              <PhoneOff className="h-5 w-5" />
-            ) : phase === "connected" ? (
-              <Check className="h-5 w-5" />
-            ) : (
-              <Phone className={cn("h-5 w-5", phase === "ringing" && "animate-ringing")} />
-            )}
+            {failed ? <PhoneOff className="h-4 w-4" /> :
+             phase === "connected" ? <Check className="h-4 w-4" /> :
+             <Phone className={cn("h-4 w-4", phase === "ringing" && "animate-ringing")} />}
           </motion.span>
         </AnimatePresence>
       </div>
 
-      <div aria-live="polite">
-        <DialogTitle className="display mt-7 text-4xl">{title}</DialogTitle>
-        <DialogDescription className="mx-auto mt-3 max-w-xs text-base text-navy-foreground/75">
-          {note}
+      {/* Title */}
+      <div aria-live="polite" className="mt-6">
+        <DialogTitle className="display text-3xl">
+          {phase === "confirm" ? `Call ${reminder.name}` :
+           phase === "ringing" ? `Calling ${reminder.name}…` :
+           phase === "connected" ? "Call placed" :
+           phase === "setup" ? "Agent not configured" :
+           phase === "unreachable" ? "Could not reach agent" : ""}
+        </DialogTitle>
+        <DialogDescription className="mx-auto mt-2 max-w-xs text-sm text-navy-foreground/70">
+          {phase === "confirm" ? `Samvaad will call in ${selectedLang.label} and remind about ${inr(reminder.amount)}` :
+           phase === "ringing" ? "Connecting via Samvaad…" :
+           phase === "connected" ? `${reminder.name} is being reminded about ${inr(reminder.amount)}. You can close this.` :
+           phase === "setup" ? "Check your Samvaad configuration on the server." :
+           phase === "unreachable" ? "No call was placed. Call them yourself or try again." : ""}
         </DialogDescription>
       </div>
-      {phone && phase !== "phone" && (
-        <p className="mt-3 tabular-nums text-navy-foreground/75">{phone}</p>
-      )}
-      {phase === "connected" && <Waveform bars={18} className="mt-6 h-10 text-peach" />}
 
-      <div className="mt-8 flex w-full max-w-xs flex-col gap-2">
-        {phase === "phone" && (
-          <form onSubmit={savePhone} className="flex flex-col gap-3">
-            <input
-              type="tel"
-              autoFocus
-              aria-label="Phone number"
-              value={phone}
-              maxLength={17}
-              placeholder="+91 00000 00000"
-              onChange={(e) => {
-                setPhone(e.target.value);
-                setError("");
-              }}
-              className="h-12 rounded-lg border border-navy-foreground/30 bg-navy-foreground/10 px-4 text-center text-lg placeholder:text-navy-foreground/50 focus-visible:outline-2 focus-visible:outline-peach"
-            />
-            {error && (
-              <p role="alert" className="text-sm text-peach">
-                {error}
-              </p>
-            )}
-            <button type="submit" className={light} disabled={!phone.trim()}>
-              <Phone className="h-4 w-4" /> Save and call
-            </button>
-          </form>
-        )}
-        {failed && (
-          <a href={`tel:${phone.replace(/[\s-]/g, "")}`} className={light}>
-            <Phone className="h-4 w-4" /> Call {reminder.name} yourself
-          </a>
-        )}
-        {phase !== "phone" && (
-          <button
-            type="button"
-            onClick={onClose}
-            className={`${btnBase} h-12 text-navy-foreground/80 hover:bg-navy-foreground/10 hover:text-navy-foreground`}
+      {phase === "connected" && <Waveform bars={18} className="mt-5 h-9 text-peach" />}
+
+      {/* Confirm screen */}
+      <AnimatePresence mode="wait">
+        {phase === "confirm" && (
+          <motion.form
+            key="confirm"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onSubmit={confirmCall}
+            className="mt-7 flex w-full max-w-xs flex-col gap-3"
           >
-            Close
-          </button>
+            {/* Amount pill */}
+            <div className="rounded-2xl bg-peach/20 px-4 py-2.5 text-sm text-navy-foreground/80">
+              Reminder: <span className="font-semibold text-peach">{inr(reminder.amount)}</span> owed by {reminder.name}
+            </div>
+
+            {/* Phone number */}
+            <div>
+              <input
+                type="tel"
+                autoFocus
+                aria-label="Phone number"
+                value={phone}
+                maxLength={17}
+                placeholder="+91 00000 00000"
+                onChange={(e) => { setPhone(e.target.value); setPhoneError(""); }}
+                className="h-12 w-full rounded-xl border border-navy-foreground/30 bg-navy-foreground/10 px-4 text-center text-base placeholder:text-navy-foreground/40 focus-visible:outline-2 focus-visible:outline-peach"
+              />
+              {phoneError && <p role="alert" className="mt-1 text-xs text-peach">{phoneError}</p>}
+            </div>
+
+            {/* Language selector */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowLangPicker((v) => !v)}
+                className="flex h-11 w-full items-center justify-between rounded-xl border border-navy-foreground/30 bg-navy-foreground/10 px-4 text-sm"
+              >
+                <span className="flex items-center gap-2">
+                  <span>{selectedLang.script}</span>
+                  <span>Call in {selectedLang.label}</span>
+                </span>
+                <ChevronDown className="h-4 w-4 text-navy-foreground/50" />
+              </button>
+              {showLangPicker && (
+                <div className="absolute inset-x-0 top-12 z-10 max-h-48 overflow-y-auto rounded-xl border border-navy-foreground/20 bg-navy shadow-lg">
+                  {LANGUAGES.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      onClick={() => { setCallLang(l.speech); setShowLangPicker(false); }}
+                      className={cn(
+                        "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-navy-foreground/10",
+                        l.speech === callLang && "text-peach",
+                      )}
+                    >
+                      <span>{l.script}</span>
+                      <span>{l.label}</span>
+                      {l.speech === callLang && <Check className="ml-auto h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button type="submit" className={light} disabled={!phone.trim()}>
+              <Phone className="h-4 w-4" /> Place call
+            </button>
+            <button type="button" onClick={onClose}
+              className={`${btnBase} h-11 text-sm text-navy-foreground/70 hover:bg-navy-foreground/10`}>
+              Cancel
+            </button>
+          </motion.form>
         )}
-      </div>
+
+        {/* Failed state */}
+        {failed && (
+          <motion.div
+            key="failed"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-7 flex w-full max-w-xs flex-col gap-2"
+          >
+            {phone && (
+              <a href={`tel:${phone.replace(/[\s-]/g, "")}`} className={light}>
+                <Phone className="h-4 w-4" /> Call {reminder.name} yourself
+              </a>
+            )}
+            <button type="button" onClick={() => { placed.current = false; setPhase("confirm"); }}
+              className={`${btnBase} h-11 text-navy-foreground/70 hover:bg-navy-foreground/10`}>
+              Try again
+            </button>
+            <button type="button" onClick={onClose}
+              className={`${btnBase} h-11 text-sm text-navy-foreground/50 hover:bg-navy-foreground/10`}>
+              Close
+            </button>
+          </motion.div>
+        )}
+
+        {/* Connected / ringing close */}
+        {(phase === "connected" || phase === "ringing") && (
+          <motion.div
+            key="calling"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mt-7 w-full max-w-xs"
+          >
+            <p className="mb-3 tabular-nums text-sm text-navy-foreground/60">{phone}</p>
+            <button type="button" onClick={onClose}
+              className={`${btnBase} h-12 w-full text-navy-foreground/80 hover:bg-navy-foreground/10`}>
+              Close — call carries on
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

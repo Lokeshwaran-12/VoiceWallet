@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Phone } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Phone, PhoneMissed } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +18,9 @@ import {
   partyTransactions,
 } from "@/lib/ledger";
 import { setPartyPhone, useHydrated, useLedger } from "@/lib/store";
+import { direct } from "@/lib/api";
 import { btnOutline, btnPrimary, card } from "@/lib/ui";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_workspace/parties/$id")({
@@ -215,6 +217,69 @@ function PartyDetail() {
           ))}
         </ol>
       )}
+
+      <PartyCallHistory partyName={party.name} />
     </>
+  );
+}
+
+function PartyCallHistory({ partyName }: { partyName: string }) {
+  const [calls, setCalls] = useState<Array<{
+    result: string; called_at: string; debtor_response?: string; total_amount?: number;
+  }>>([]);
+
+  useEffect(() => {
+    void direct<{ calls?: typeof calls }>("/api/reminders/history", "GET")
+      .then((d) => {
+        const filtered = (d.calls ?? []).filter(
+          (c: { party_name?: string }) =>
+            (c.party_name ?? "").toLowerCase() === partyName.toLowerCase(),
+        );
+        setCalls(filtered);
+      })
+      .catch(() => {});
+  }, [partyName]);
+
+  if (calls.length === 0) return null;
+
+  const icon = (result: string) => {
+    if (result === "paid") return <Check className="h-3.5 w-3.5" />;
+    if (result === "no_answer") return <PhoneMissed className="h-3.5 w-3.5" />;
+    if (result === "dispute") return <AlertCircle className="h-3.5 w-3.5" />;
+    return <Phone className="h-3.5 w-3.5" />;
+  };
+  const label: Record<string, string> = {
+    paid: "Paid", pending: "Promised", no_answer: "No answer",
+    dispute: "Disputed", failed: "Failed", initiated: "Called",
+  };
+  const tone: Record<string, string> = {
+    paid: "bg-income-soft text-income",
+    pending: "bg-warn-soft text-warn",
+    no_answer: "bg-secondary text-muted-foreground",
+    dispute: "bg-expense-soft text-expense",
+  };
+
+  return (
+    <div className="mt-10">
+      <h2 className="display text-3xl">Call history</h2>
+      <ul className="mt-4 space-y-2">
+        {calls.map((c, i) => (
+          <li key={i} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4">
+            <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", tone[c.result] ?? "bg-secondary text-muted-foreground")}>
+              {icon(c.result)}
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{c.debtor_response || "Call placed"}</p>
+              <p className="text-xs text-muted-foreground">
+                {new Date(c.called_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </p>
+            </div>
+            <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", tone[c.result] ?? "bg-secondary text-muted-foreground")}>
+              {label[c.result] ?? c.result}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
