@@ -169,7 +169,7 @@ function Assistant() {
         form.append("file", blob, blob.type.includes("mp4") ? "question.mp4" : "question.webm");
         form.append("transactions", JSON.stringify(transactions));
         form.append("tracks", JSON.stringify(tracks));
-        form.append("language_code", lang.speech);
+        form.append("language_code", "unknown"); // let Dictate auto-detect language from voice
         form.append("conversation_history", JSON.stringify(past()));
         const user = getUser();
         const res = await fetch(`${SERVER_URL}/api/agent/ask-voice`, {

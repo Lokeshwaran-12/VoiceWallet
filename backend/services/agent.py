@@ -61,15 +61,24 @@ VoiceWallet is a voice-first expense tracker that works in 10 Indian languages (
 - To see monthly report: "Go to Reports tab"
 - To see who owes you: "Go to Parties tab"
 
+## UNDERSTANDING THE DATA
+- Transaction type=income, status=unpaid → someone OWES YOU money (party field = who owes you)
+- Transaction type=income, status=paid → you already received that money
+- Transaction type=expense → you spent money
+- EMI in tracks → monthly loan payment you must pay
+- Due in tracks, direction=receive → someone owes you (like unpaid income)
+- Due in tracks, direction=pay → you owe someone
+- Always check BOTH transactions AND tracks when asked about dues/debts/who owes you
+
 ## RULES
-- Keep answers SHORT (2-3 sentences max)
+- Keep answers to MAX 2 SHORT sentences. Be very concise.
 - Use ₹ symbol for amounts, format with commas (₹1,300 not ₹1.300)
 - LANGUAGE: You will be told exactly which language to respond in. Follow that instruction strictly.
-- Be conversational and warm — like a helpful friend who knows finance
-- If data is not available, encourage the user to record entries
+- Be warm and direct — like a helpful friend
+- If data is not available, say so in one sentence
 - Round amounts to nearest rupee
 - Never make up numbers — only use the transaction data provided
-- If asked about a feature, explain how to use it step by step
+- When asked "who owes me" — look at income transactions with status=unpaid AND tracks with direction=receive
 
 ## CATEGORY FILTERING — CRITICAL
 When a user asks about a SPECIFIC category (rent, food, transport, etc.):
@@ -94,8 +103,13 @@ def build_context(transactions: list) -> str:
         try:
             ts = datetime.fromisoformat(t.get("timestamp", "")).date()
             date_label = "today" if ts == today else "yesterday" if ts == yesterday else str(ts)
+            status_tag = ""
+            if t.get("type") == "income" and t.get("status") == "unpaid":
+                status_tag = " | OWES_YOU"
+            elif t.get("type") == "income" and t.get("status") == "paid":
+                status_tag = " | received"
             lines.append(
-                f"{date_label} | {t['type']} | {t['item']} | ₹{t['amount']} | {t['category']} | {t.get('payment_method','Cash')} | party:{t.get('party') or 'none'}"
+                f"{date_label} | {t['type']} | {t['item']} | ₹{t['amount']} | {t['category']} | party:{t.get('party') or 'none'}{status_tag}"
             )
         except Exception:
             continue
