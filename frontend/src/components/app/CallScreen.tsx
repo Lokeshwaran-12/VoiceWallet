@@ -15,6 +15,15 @@ import { cn } from "@/lib/utils";
 type Phase = "confirm" | "ringing" | "connected" | "outcome" | "setup" | "unreachable";
 const RING_MS = 2500;
 const PHONE = /^[+\d][\d\s-]{6,16}$/;
+
+/** Ensure phone is in E.164 format for Samvaad (+91XXXXXXXXXX) */
+function toE164(phone: string): string {
+  const digits = phone.replace(/[\s\-()]/g, "");
+  if (digits.startsWith("+")) return digits;
+  if (digits.startsWith("91") && digits.length === 12) return `+${digits}`;
+  if (digits.length === 10) return `+91${digits}`;
+  return digits;
+}
 const light = `${btnBase} h-12 bg-navy-foreground text-navy hover:-translate-y-0.5`;
 
 interface CallResult {
@@ -64,7 +73,7 @@ function Call({ reminder, onClose }: { reminder: Reminder; onClose: () => void }
           },
           body: JSON.stringify({
             party_name: reminder.name,
-            phone: phone.trim(),
+            phone: toE164(phone.trim()),
             language: callLang,
             // Always pass amount so backend skips unpaid-dues DB lookup
             amount: reminder.amount > 0 ? reminder.amount : 100,
